@@ -103,3 +103,48 @@ def test_rejects_unsupported_and_malformed_files():
         parse_resume(b"%PDF-1.4 broken", "resume.pdf")
     with pytest.raises(ResumeParseError):
         parse_resume(b"%PDF-" + b"0" * (6 * 1024 * 1024), "big.pdf")
+
+
+def test_project_subheadings_and_notes_stay_inside_their_role():
+    """A role with a note line and project sub-headings ("Name / | descriptor") is one role, not four."""
+    text = "\n".join([
+        "JANE DOE", "jane@example.com",
+        "SKILLS", "Languages: Java, Python",
+        "WORK EXPERIENCE",
+        "Software Engineer", "| Acme Solutions Pvt. Ltd. | Bengaluru", "02/2024 – Present",
+        "Direct employee since 02/2024. Earlier worked on the same platform from 06/2023 to 01/2024 on contract.",
+        "Order Platform", "| Core product",
+        "• Built Spring Boot services with Kafka consumers and",
+        "Redis caching for the order flow.",
+        "• Added server-side pagination to a large API.",
+        "Agent Gateway", "| Google ADK agent",
+        "• Deployed the agent on Cloud Run.",
+        "Associate Engineer", "| Beta Ltd | Pune", "08/2022 – 01/2024",
+        "Intern 08/2022 – 10/2022; permanent Associate Engineer 11/2022 – 01/2024",
+        "• Wrote REST APIs.",
+    ])
+    doc = _Parser(_text_lines(text)).run()
+    assert doc.warnings == []
+    assert [(e.title, e.company) for e in doc.experience] == [
+        ("Software Engineer", "Acme Solutions Pvt. Ltd."), ("Associate Engineer", "Beta Ltd")]
+    first = doc.experience[0]
+    assert first.is_current and first.start == date(2024, 2, 1)
+    assert [b.text for b in first.bullets] == [
+        "Direct employee since 02/2024. Earlier worked on the same platform from 06/2023 to 01/2024 on contract.",
+        "Order Platform: Built Spring Boot services with Kafka consumers and Redis caching for the order flow.",
+        "Order Platform: Added server-side pagination to a large API.",
+        "Agent Gateway: Deployed the agent on Cloud Run.",
+    ]
+    second = doc.experience[1]
+    assert second.start == date(2022, 8, 1) and second.end == date(2024, 1, 1)
+    assert len(second.bullets) == 2
+
+
+def test_an_undated_job_with_a_company_line_is_still_its_own_job():
+    lines = [Line("JOHN ROE"), Line("john@example.com"), Line("EXPERIENCE"),
+             Line("Software Engineer  |  Feb 2024 – Present"), Line("Acme Corp | Bengaluru, India"),
+             Line("Did things.", bullet=True),
+             Line("Freelance Developer"), Line("Self-employed"), Line("Built websites.", bullet=True)]
+    doc = _Parser(lines).run()
+    assert [e.title for e in doc.experience] == ["Software Engineer", "Freelance Developer"]
+    assert doc.experience[1].company == "Self-employed"

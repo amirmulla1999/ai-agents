@@ -228,6 +228,18 @@ def _is_continuation(previous: str, line: Line) -> bool:
     return not re.search(r"[.!?;:)\]]$", previous.strip()) or first.islower() or first.isdigit() or first in ",;)&"
 
 
+# Two sentences on one line ("... since 02/2024. Earlier worked ..."), but not an abbreviation ("Pvt. Ltd.").
+_SENTENCE_BREAK = re.compile(r"(?<![A-Z])(?<!\bPvt)(?<!\bLtd)(?<!\bInc)(?<!\bCo)(?<!\bCorp)(?<!\bSr)(?<!\bJr)(?<!\bNo)(?<!\bSt)\. [A-Z][a-z]")
+
+
+def _is_note(text: str) -> bool:
+    """A full sentence under a role heading (ends with a full stop or holds a semicolon), not a heading."""
+    stripped = text.strip()
+    if len(stripped.split()) < 6:
+        return False
+    return stripped.endswith(".") or "; " in stripped or bool(_SENTENCE_BREAK.search(stripped))
+
+
 def _split_list(value: str) -> list[str]:
     items, depth, current = [], 0, []
     for ch in value:
@@ -319,6 +331,10 @@ class _Parser:
                 bullets.append(line.text)
             elif bullets and _is_continuation(bullets[-1], line):
                 bullets[-1] = f"{bullets[-1]} {line.text}"
+            elif heading and _is_note(line.text):
+                # A sentence under a role heading ("Direct employee since 02/2024. Earlier worked on ... from
+                # 06/2023 to 01/2024 ...") belongs to that role; its dates must not start a new role.
+                bullets.append(line.text)
             else:
                 # A new block starts after bullets, or at a second dated heading (entries without bullets).
                 if bullets or (DATE_RANGE_RE.search(line.text) and any(DATE_RANGE_RE.search(h) for h in heading)):
@@ -348,7 +364,7 @@ class _Parser:
                         else:
                             location = location or remainder
                     continue
-                parts = [p.strip() for p in re.split(r"\s+\|\s+", text) if p.strip()]
+                parts = [p.strip() for p in re.split(r"\s+\|\s+", _strip_separators(text)) if p.strip()]
                 if not parts:
                     continue
                 if title is None:
@@ -359,6 +375,18 @@ class _Parser:
                         location = location or " | ".join(parts[1:])
                 else:
                     location = location or text
+            if (start is None and self.doc.experience and bullets
+                    and (len(heading) == 1 or (len(heading) == 2 and heading[1].lstrip().startswith("|")))):
+                # A one-line, undated sub-heading under a role ("EIQ360 Application Generator | Google ADK
+                # agent") groups that role's bullets by project; it is not a job of its own.
+                previous = self.doc.experience[-1]
+                label = _strip_separators(heading[0].split(" | ")[0]).strip()
+                start_index = len(previous.bullets) + 1
+                previous.bullets.extend(
+                    Bullet(id=f"{previous.id}b{start_index + k}", text=f"{label}: {t}" if label else t)
+                    for k, t in enumerate(bullets)
+                )
+                continue
             if title is None and company is None:
                 if bullets:
                     self.doc.warnings.append("experience bullets found without a job heading; check the experience section")
