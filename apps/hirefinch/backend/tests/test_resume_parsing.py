@@ -148,3 +148,20 @@ def test_an_undated_job_with_a_company_line_is_still_its_own_job():
     doc = _Parser(lines).run()
     assert [e.title for e in doc.experience] == ["Software Engineer", "Freelance Developer"]
     assert doc.experience[1].company == "Self-employed"
+
+
+def test_title_company_location_and_dates_on_one_line():
+    """Some PDF readers join the whole role heading into one line; it still splits into its parts."""
+    lines = [Line("JOHN ROE"), Line("john@example.com"), Line("SKILLS"), Line("Languages: Java"),
+             Line("EXPERIENCE"),
+             Line("Software Engineer | Acme Solutions Pvt. Ltd. | Bengaluru 02/2024 – Present"),
+             Line("Built services.", bullet=True),
+             Line("Associate Engineer | Beta Ltd 08/2022 – 01/2024"),
+             Line("Wrote REST APIs.", bullet=True)]
+    doc = _Parser(lines).run()
+    assert doc.warnings == []
+    first, second = doc.experience
+    assert (first.title, first.company, first.location) == ("Software Engineer", "Acme Solutions Pvt. Ltd.", "Bengaluru")
+    assert first.is_current and first.start == date(2024, 2, 1)
+    assert (second.title, second.company, second.location) == ("Associate Engineer", "Beta Ltd", None)
+    assert second.end == date(2024, 1, 1)

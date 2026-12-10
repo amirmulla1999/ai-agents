@@ -360,7 +360,12 @@ class _Parser:
                     remainder = _strip_separators(text[: m.start()] + text[m.end():])
                     if remainder:
                         if title is None and i == 0:
-                            title = remainder.split("  |  ")[0].strip()
+                            # "Title | Company | Location  02/2024 – Present" on one line: split it into parts.
+                            parts = [p.strip() for p in re.split(r"\s+\|\s+", remainder) if p.strip()]
+                            title = parts[0]
+                            if len(parts) > 1 and company is None:
+                                company = parts[1]
+                                location = location or (" | ".join(parts[2:]) or None)
                         else:
                             location = location or remainder
                     continue
