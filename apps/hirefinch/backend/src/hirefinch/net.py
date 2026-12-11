@@ -2,7 +2,10 @@
 
 * hosts must be on an allowlist (connector API hosts plus career-page hosts you add)
 * HTTPS only; every redirect hop is re-checked
-* hostnames resolving to private, loopback or link-local addresses are refused (SSRF)
+* hostnames resolving to private, loopback or link-local addresses are refused (SSRF), when the URL is
+  checked *and* again at connect time by ``PublicOnlyBackend``, which connects to the very address it
+  checked: a DNS answer that changes between the check and the connection (DNS rebinding) cannot reach
+  an internal address
 * robots.txt is honoured for HTML pages
 * per-host minimum interval, timeouts, size cap, bounded retries with backoff on 429/5xx
 """
@@ -18,6 +21,7 @@ from collections.abc import Awaitable, Callable
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
 
+import httpcore
 import httpx
 
 log = logging.getLogger(__name__)
@@ -51,6 +55,57 @@ def _is_public(address: str) -> bool:
     ip = ipaddress.ip_address(address)
     return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved
                 or ip.is_unspecified)
+
+
+class PublicOnlyBackend(httpcore.AsyncNetworkBackend):
+    """The HTTP client's network layer: resolve once, refuse non-public addresses, connect to that address.
+
+    TLS still verifies the certificate against the host name (httpcore passes it as SNI), so pinning the
+    address does not weaken HTTPS. Used for every outbound request of the shared client."""
+
+    def __init__(self, *, resolver: Resolver | None = None, inner: httpcore.AsyncNetworkBackend | None = None,
+                 allow_private: bool = False) -> None:
+        self.resolver = resolver or _system_resolver
+        self.inner = inner or httpcore.AnyIOBackend()
+        self.allow_private = allow_private
+
+    async def connect_tcp(self, host: str, port: int, timeout: float | None = None, local_address: str | None = None,
+                          socket_options=None) -> httpcore.AsyncNetworkStream:  # noqa: ANN001
+        try:
+            addresses = await self.resolver(host)
+        except OSError as exc:
+            raise httpcore.ConnectError(f"cannot resolve {host}") from exc
+        if not addresses:
+            raise httpcore.ConnectError(f"cannot resolve {host}")
+        if not self.allow_private and not all(_is_public(a) for a in addresses):
+            raise httpcore.ConnectError(f"{host} resolves to a private or reserved address")
+        error: Exception | None = None
+        for address in dict.fromkeys(addresses):  # in resolver order, each once
+            try:
+                return await self.inner.connect_tcp(address, port, timeout=timeout, local_address=local_address,
+                                                    socket_options=socket_options)
+            except (httpcore.ConnectError, httpcore.ConnectTimeout) as exc:
+                error = exc
+        assert error is not None
+        raise error
+
+    async def connect_unix_socket(self, path: str, timeout: float | None = None,
+                                  socket_options=None) -> httpcore.AsyncNetworkStream:  # noqa: ANN001
+        raise httpcore.ConnectError("unix sockets are not allowed")
+
+    async def sleep(self, seconds: float) -> None:
+        await self.inner.sleep(seconds)
+
+
+def public_transport(*, allow_private: bool = False, resolver: Resolver | None = None) -> httpx.AsyncHTTPTransport:
+    """An httpx transport whose connections go only to public addresses (see ``PublicOnlyBackend``).
+    Passing a transport also stops httpx from routing through proxies named in the environment."""
+    transport = httpx.AsyncHTTPTransport()
+    pool = getattr(transport, "_pool", None)
+    if pool is None or not hasattr(pool, "_network_backend"):  # httpx/httpcore internals changed: fail loudly
+        raise RuntimeError("cannot install the public-address check on this httpx version")
+    pool._network_backend = PublicOnlyBackend(resolver=resolver, allow_private=allow_private)
+    return transport
 
 
 class SafeFetcher:

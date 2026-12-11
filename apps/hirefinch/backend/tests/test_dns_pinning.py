@@ -1,0 +1,83 @@
+"""Outbound connections go only to the public address that was checked (no DNS rebinding)."""
+
+from __future__ import annotations
+
+import httpcore
+import httpx
+import pytest
+
+from hirefinch.net import BlockedURL, PublicOnlyBackend, SafeFetcher, public_transport
+
+
+class Recorder(httpcore.AsyncNetworkBackend):
+    def __init__(self) -> None:
+        self.connected: list[tuple[str, int]] = []
+
+    async def connect_tcp(self, host, port, timeout=None, local_address=None, socket_options=None):  # noqa: ANN001
+        self.connected.append((host, port))
+        raise httpcore.ConnectError("test: stop here")
+
+    async def connect_unix_socket(self, path, timeout=None, socket_options=None):  # noqa: ANN001
+        raise AssertionError("not used")
+
+    async def sleep(self, seconds: float) -> None:
+        return None
+
+
+def answers(*rounds: list[str]):
+    """A resolver whose answer changes on each lookup, like a rebinding attacker's DNS."""
+    queue = list(rounds)
+
+    async def resolve(host: str) -> list[str]:
+        return queue.pop(0) if len(queue) > 1 else queue[0]
+    return resolve
+
+
+async def test_connects_only_to_the_checked_public_address():
+    inner = Recorder()
+    backend = PublicOnlyBackend(resolver=answers(["93.184.216.34", "93.184.216.35"]), inner=inner)
+    with pytest.raises(httpcore.ConnectError):
+        await backend.connect_tcp("example.com", 443)
+    assert inner.connected == [("93.184.216.34", 443), ("93.184.216.35", 443)]  # addresses, never the name again
+
+
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1", "fd00::1", "0.0.0.0"])
+async def test_private_answers_are_refused_at_connect_time(address):
+    inner = Recorder()
+    backend = PublicOnlyBackend(resolver=answers([address]), inner=inner)
+    with pytest.raises(httpcore.ConnectError, match="private or reserved"):
+        await backend.connect_tcp("rebind.example", 443)
+    assert inner.connected == []
+    # A mix is refused too: one internal answer is enough to say no.
+    mixed = PublicOnlyBackend(resolver=answers(["93.184.216.34", address]), inner=inner)
+    with pytest.raises(httpcore.ConnectError):
+        await mixed.connect_tcp("rebind.example", 443)
+    assert inner.connected == []
+
+
+async def test_dns_rebinding_between_check_and_connect_is_blocked():
+    # The URL check sees a public address; by the time the client connects, DNS answers 127.0.0.1.
+    resolver = answers(["93.184.216.34"], ["127.0.0.1"])
+    client = httpx.AsyncClient(transport=public_transport(resolver=resolver))
+    fetcher = SafeFetcher(client, allowed_hosts=frozenset({"rebind.example"}), user_agent="t", min_interval=0,
+                          resolver=resolver, max_retries=0)
+    with pytest.raises(Exception) as caught:
+        await fetcher.get("https://rebind.example/jobs")
+    assert "private or reserved" in str(caught.value.__cause__) and not isinstance(caught.value, BlockedURL)
+    await client.aclose()
+
+
+async def test_local_development_may_allow_private_hosts():
+    inner = Recorder()
+    backend = PublicOnlyBackend(resolver=answers(["127.0.0.1"]), inner=inner, allow_private=True)
+    with pytest.raises(httpcore.ConnectError, match="test: stop here"):
+        await backend.connect_tcp("localhost", 8000)
+    assert inner.connected == [("127.0.0.1", 8000)]
+
+
+def test_the_app_client_uses_it(settings):
+    from hirefinch.runtime import build_runtime
+
+    rt = build_runtime(settings)
+    pool = rt.http._transport._pool
+    assert isinstance(pool._network_backend, PublicOnlyBackend)

@@ -19,7 +19,7 @@ from .applications.routes import EmailRoute, ManualRoute, MockATS, Route
 from .config import Settings
 from .connectors.catalog import API_HOSTS
 from .db import create_engine, create_sessionmaker
-from .net import SafeFetcher
+from .net import SafeFetcher, public_transport
 from .notifications.email import EmailSender, FileMailbox
 from .security.crypto import SecretBox
 from .security.ratelimit import MemoryLimiter, RedisLimiter, build_limiter
@@ -106,7 +106,8 @@ def build_runtime(
     paths.configure(settings.data_dir, settings.artifacts_dir)  # stored file locations resolve against these
     if sessionmaker is None:
         sessionmaker = create_sessionmaker(create_engine(settings.db_url))
-    http = http or httpx.AsyncClient(timeout=settings.http_timeout_seconds)
+    http = http or httpx.AsyncClient(timeout=settings.http_timeout_seconds,
+                                     transport=public_transport(allow_private=settings.allow_private_hosts))
     fetcher = fetcher or SafeFetcher(http, allowed_hosts=API_HOSTS | settings.allowed_hosts,
                                      user_agent=settings.http_user_agent,
                                      min_interval=settings.http_min_interval_seconds)
