@@ -181,7 +181,8 @@ export function JobFilters({
                     <Field label="Source">
                       <Select value={draft.source} onChange={(e) => setD("source", e.target.value)}>
                         <option value="">Any source</option>
-                        {sources.filter((s) => s.support !== "unsupported").map((s) => (
+                        {/* Only sources that hold jobs: LinkedIn, Naukri and the like arrive through the job-alert mailbox. */}
+                        {sources.filter((s) => s.support !== "unsupported" && (s.support !== "manual" || s.key === "manual")).map((s) => (
                           <option key={s.key} value={s.key}>
                             {s.name}
                           </option>
@@ -196,7 +197,7 @@ export function JobFilters({
                       </div>
                     </Field>
                     <div className="grid grid-cols-2 gap-2">
-                      <Field label="Min salary (LPA)">
+                      <Field label="Min salary (LPA)" hint="Jobs that publish no pay stay in the list">
                         <TextInput type="number" min={0} max={500} step="0.5" value={draft.min_salary} onChange={(e) => setD("min_salary", e.target.value)} />
                       </Field>
                       <Field label="Max years req.">

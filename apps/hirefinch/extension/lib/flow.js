@@ -18,7 +18,7 @@ function merge(first, second) {
 }
 
 /** Answers for this page's open questions: profile answers straight away, AI drafts only once you approve them. */
-async function answerOpen(io, report, notes) {
+export async function answerOpen(io, report, notes) {
   if (!report.open || !report.open.length) return { answers: [], drafted: false };
   let replies = [];
   try {

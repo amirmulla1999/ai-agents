@@ -284,3 +284,17 @@ async def test_registration_without_email_confirmation(app, client):
         assert again.json() == r.json()
         assert (await (await anon(app)).post("/api/auth/login", json={"email": "friend@example.com",
                                                                       "password": "another-long-passphrase"})).status_code == 401
+
+
+async def test_reset_links_are_never_handed_out_on_a_public_site(settings, runtime, user_id):
+    """Without email, development shows the reset link on screen; on any address but your own machine that is a takeover."""
+    from hirefinch.app import create_app
+
+    for public_url in ("https://jobs.example.com", "http://192.168.1.20:5173"):
+        exposed = create_app(settings.model_copy(update={"public_url": public_url}), runtime=runtime)
+        async with exposed.router.lifespan_context(exposed):
+            c = await anon(exposed)
+            known = await c.post("/api/auth/forgot-password", json={"email": "riya.sharma@example.com"})
+            unknown = await c.post("/api/auth/forgot-password", json={"email": "nobody@example.com"})
+            assert known.status_code == unknown.status_code == 202
+            assert known.json() == unknown.json() and not known.json().get("dev_link")

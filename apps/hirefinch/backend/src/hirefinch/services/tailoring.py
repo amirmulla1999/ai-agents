@@ -11,6 +11,8 @@ Each version gets its own folder, written once:
 
 from __future__ import annotations
 
+import asyncio
+
 import difflib
 import json
 import logging
@@ -147,13 +149,14 @@ async def _build(db, settings, job, master_id, master_doc, candidate, profile, f
     folder.mkdir(parents=True)
     stem = Path(resume_filename(profile.full_name or master_doc.contact.name)).stem  # First_Last_Resume
     docx_path, pdf_path = folder / f"{stem}.docx", folder / f"{stem}.pdf"
-    rendered = render_resume(result.document, docx_path, pdf_path)
+    # Rendering and checking files is slow CPU and subprocess work: off the event loop, so other requests keep moving.
+    rendered = await asyncio.to_thread(render_resume, result.document, docx_path, pdf_path)
 
     report = validate_facts(master_doc, result.document, profile, max_years=candidate.years_including_internships)
-    validate_files(report, docx_path, pdf_path, result.document, parsed.required_skills + parsed.preferred_skills,
-                   style=rendered.style, render=rendered)
+    await asyncio.to_thread(validate_files, report, docx_path, pdf_path, result.document,
+                            parsed.required_skills + parsed.preferred_skills, style=rendered.style, render=rendered)
     validation = report.as_dict()
-    previews = render_previews(pdf_path, folder / "preview")
+    previews = await asyncio.to_thread(render_previews, pdf_path, folder / "preview")
     layout = {"style": rendered.style.name, "body_pt": rendered.style.body_pt, "pages": rendered.pages,
               "last_page_fill": rendered.last_page_fill, "continued": rendered.continued,
               "previews": [str(x.relative_to(folder)) for x in previews],

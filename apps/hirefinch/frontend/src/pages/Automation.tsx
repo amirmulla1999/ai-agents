@@ -297,7 +297,7 @@ function Outbox() {
         )}
         {digest.data && (
           <div className="mt-2">
-            <Alert tone="info">{digest.data.queued ? "Today's summary is on its way." : "The daily summary is off, or today's was already sent."}</Alert>
+            <Alert tone="info">{digest.data.queued ? "Today's summary so far is on its way; the evening one still comes as usual." : "The summary could not be queued."}</Alert>
           </div>
         )}
         <ErrorText error={process.error || digest.error} />

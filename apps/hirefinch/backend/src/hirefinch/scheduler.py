@@ -130,6 +130,11 @@ async def tick(rt: Runtime) -> list[str]:
         status, detail = "ok", ""
         try:
             detail = await run_task(rt, task.key)
+        except asyncio.CancelledError:  # shutting down mid-run: free the lease so the next start runs it, not in 30 minutes
+            async with rt.sessionmaker() as db:
+                await db.execute(update(ScheduledTask).where(ScheduledTask.id == task.id).values(lease_until=None))
+                await db.commit()
+            raise
         except Exception as exc:
             log.exception("scheduled task %s failed", task.key)
             status, detail = "failed", f"{exc.__class__.__name__}: {exc}"[:1000]

@@ -6,6 +6,9 @@ services:
   db:
     image: postgres:16-alpine
     restart: unless-stopped
+    logging:  # Docker keeps logs forever otherwise
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
     environment:
       POSTGRES_DB: hirefinch
       POSTGRES_USER: hirefinch
@@ -24,6 +27,10 @@ services:
       context: ../..
       dockerfile: apps/hirefinch/backend/Dockerfile
     restart: unless-stopped
+    stop_grace_period: 30s  # lets a scheduler run finish or free its lease before the container is killed
+    logging:  # Docker keeps logs forever otherwise
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
     env_file:
       - path: ${HIREFINCH_ENV_FILE:-../../.env}
         required: false
@@ -48,6 +55,9 @@ services:
   frontend:
     build: ./frontend
     restart: unless-stopped
+    logging:  # Docker keeps logs forever otherwise
+      driver: json-file
+      options: {max-size: "10m", max-file: "5"}
     ports:
       - "127.0.0.1:${HIREFINCH_HTTP_PORT:-8090}:8080"
     depends_on:

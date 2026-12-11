@@ -24,7 +24,8 @@ from ..db import (
 from ..notifications.outbox import process_outbox
 from ..services.notify import daily_summary, enqueue_daily_summary
 from ..services.resumes import active_master
-from ..services.settings_store import get_policy_state, get_profile
+from ..domain import Preferences
+from ..services.settings_store import get_policy_state, get_preferences, get_profile
 from .deps import DB, URT, CurrentUser, audit_out, outbox_out
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
@@ -78,12 +79,18 @@ async def dashboard(db: DB, rt: URT) -> dict:
         warnings.append({"level": "warning", "message": "Automation is paused"})
     if await active_master(db, uid) is None:
         warnings.append({"level": "warning", "message": "No master resume yet: upload one in Profile"})
+    if (await get_preferences(db, uid)).model_dump(mode="json") == Preferences().model_dump(mode="json"):
+        warnings.append({"level": "warning", "message": "Your job preferences are still the starting ones (software and AI "
+                         "roles, Bengaluru/Mumbai/Pune, at least 30 LPA, posted in the last 3 days). Set your own roles, "
+                         "cities and pay in Profile → Preferences, or good matches are scored down or skipped."})
     if (await get_profile(db, uid)).notification_email is None:
         warnings.append({"level": "info", "message": "No notification email set: notifications are held"})
     if not rt.sender.configured:
         warnings.append({"level": "warning", "message": "Email is not set up: add your SMTP or Gmail in Integrations"})
     elif not rt.sender.delivers:
         warnings.append({"level": "info", "message": "Email provider is the local mailbox: nothing is sent"})
+    if not await db.scalar(select(func.count(JobSource.id)).where(JobSource.user_id == uid, JobSource.enabled.is_(True))):
+        warnings.append({"level": "warning", "message": "No job sources are switched on, so a search finds nothing. Turn some on in Integrations → Job sources (company boards, Jooble, Adzuna or your job-alert mailbox)."})
     for source in (await db.scalars(select(JobSource).where(JobSource.user_id == uid, JobSource.enabled.is_(True),
                                                             or_(JobSource.auth_ok.is_(False), JobSource.last_status == "failed")))).all():
         warnings.append({"level": "error", "message": f"{source.name}: {source.last_error or source.last_status}"})
@@ -148,7 +155,11 @@ async def process(request: Request, rt: URT) -> dict:
 
 
 @router.post("/notifications/digest")
-async def digest(db: DB, user: CurrentUser) -> dict:
-    row = await enqueue_daily_summary(db, user.id, utcnow().strftime("%Y-%m-%d"))
+async def digest(request: Request, db: DB, user: CurrentUser) -> dict:
+    """A summary now, with today's numbers so far. It has its own key, so the evening one still goes out as usual."""
+    if not await request.app.state.runtime.limiter.hit(f"digest-now:{user.id}", 5, 3600):
+        raise ServiceError("rate_limited", "that's a lot of summaries this hour; try again later", 429)
+    now = utcnow()
+    row = await enqueue_daily_summary(db, user.id, now.strftime("%Y-%m-%d"), key=f"digest-now-{now:%Y%m%d%H%M%S}")
     await db.commit()
     return {"queued": row is not None}

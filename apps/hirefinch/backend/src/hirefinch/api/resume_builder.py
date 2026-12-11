@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import Response
@@ -45,7 +47,7 @@ async def check(document: ResumeDocument, user: CurrentUser) -> dict:
 @router.post("/preview")
 async def preview(document: ResumeDocument, request: Request, user: CurrentUser) -> Response:
     await _limit(request, f"builder-preview:{user.id}", 120)
-    pdf = builder.render_pdf(builder.prepare(document))
+    pdf = await asyncio.to_thread(builder.render_pdf, builder.prepare(document))
     return Response(pdf, media_type="application/pdf", headers={"Content-Disposition": "inline", "Cache-Control": "no-store"})
 
 

@@ -118,11 +118,31 @@ async function fill(t, appId, button) {
   }
   const ref = el("input", { type: "text", maxlength: "300", placeholder: "Confirmation number (optional)", "aria-label": "Confirmation number" });
   const done = el("button", { onclick: () => applied(appId, ref.value, done) }, "I submitted it");
+  const seen = new Set();
+  const open = reports.flatMap((r) => r.open || []).filter((q) => !seen.has(q.question) && seen.add(q.question)).slice(0, 25);
+  const suggestOut = el("div", {});
+  const suggest = open.length
+    ? el("button", {
+        onclick: async () => {
+          suggest.disabled = true;
+          suggest.textContent = "Asking HireFinch…";
+          const out = await chrome.runtime.sendMessage({ type: "suggest-answers", tabId: t.id, data, open });
+          suggest.remove();
+          suggestOut.replaceChildren(
+            el("p", { class: out && out.filled ? "ok" : "status" },
+              out && out.error ? out.error : `Filled ${(out && out.filled) || 0} more field${out && out.filled === 1 ? "" : "s"}. Check them before submitting.`),
+            ...((out && out.notes) || []).map((n) => el("p", { class: "muted small" }, n)),
+          );
+        },
+      }, `Suggest answers for ${open.length} question${open.length === 1 ? "" : "s"}`)
+    : null;
   show(
     el("p", { class: "ok" }, `Filled ${filled.length} field${filled.length === 1 ? "" : "s"}${resume ? " and attached your tailored resume" : ""}.`),
     !resume && data.resume ? el("p", { class: "status" }, "Attach the resume yourself: no resume upload field was recognised.") : null,
     left.length ? el("div", {}, el("p", { class: "warn" }, "Needs you:"), el("ul", {}, left.slice(0, 8).map((l) => el("li", {}, l)))) : null,
     sensitive ? el("p", { class: "muted small" }, `${sensitive} personal or legal question${sensitive === 1 ? " was" : "s were"} left for you.`) : null,
+    suggest,
+    suggestOut,
     el("p", { class: "muted small" }, "Review the form, solve any CAPTCHA, then click the employer's Submit button. Afterwards:"),
     ref,
     done,

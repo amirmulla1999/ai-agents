@@ -70,7 +70,7 @@ export function JobsPage() {
         subtitle="Jobs found for you, best matches first."
         actions={
           <>
-            <a href={`/api/jobs/export.csv${qs({ status: values.status, min_score: values.min_score })}`} className="hidden items-center sm:inline-flex gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50">
+            <a href={`/api/jobs/export.csv${qs(Object.fromEntries(Object.entries(values).filter(([k]) => k !== "sort" && k !== "page")))}`} className="hidden items-center sm:inline-flex gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50">
               <Download className="size-4" aria-hidden /> Export CSV
             </a>
             <Button variant="primary" onClick={() => setImporting(true)}>

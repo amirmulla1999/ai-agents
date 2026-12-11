@@ -81,6 +81,9 @@ async def gmail_callback(request: Request, user: CurrentUser, db: DB, rt: RT, co
     old = await integ.get_row(db, user.id, "imap")
     previous = rt.box.open(old.secret).get("refresh_token") if old is not None and old.config.get("provider") == "gmail_oauth" else None
     await integ.save_gmail_alerts(db, rt.box, user.id, email, refresh)
+    from .settings import enable_source_for
+
+    await enable_source_for(db, user.id, rt.settings.mock_enabled, "gmail")
     await db.commit()
     if previous and previous != refresh:
         await gmail_reader.revoke(fetcher, previous)

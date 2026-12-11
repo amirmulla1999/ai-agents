@@ -15,6 +15,10 @@ name: hirefinch-home
 
 x-local: &local
   restart: unless-stopped
+  stop_grace_period: 30s  # lets a scheduler run finish or free its lease before the container is killed
+  logging:  # Docker keeps logs forever otherwise
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
   network_mode: "service:net"
   depends_on: [net]
   user: "${HOME_UID:-1000}:${HOME_GID:-1000}"

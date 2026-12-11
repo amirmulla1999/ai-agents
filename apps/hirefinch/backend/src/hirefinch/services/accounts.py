@@ -70,10 +70,17 @@ class Delivery:
     active: bool = False  # the account works straight away (the superadmin turned email confirmation off)
 
 
+def _local_site(settings: Settings) -> bool:
+    from urllib.parse import urlsplit
+
+    return (urlsplit(settings.public_url).hostname or "") in ("localhost", "127.0.0.1", "::1")
+
+
 async def _send_system(sender: EmailSender, settings: Settings, to: str, subject: str, body: str, link: str,
                        key: str) -> Delivery:
     if not sender.configured:
-        if settings.environment == "production":
+        if settings.environment == "production" or not _local_site(settings):
+            # Handing the link to whoever asked is only safe on your own machine: anywhere else it gives away the account.
             raise ServiceError("email_unavailable", "sign-ups are not ready yet: the site owner still has to finish email setup. Please try again later.", 503)
         return Delivery(False, link)
     try:
@@ -249,6 +256,8 @@ async def request_reset(db: AsyncSession, settings: Settings, sender: EmailSende
         return Delivery(sender.configured, None)
     if user is None or user.status == UserStatus.DISABLED:
         return Delivery(sender.configured, None)  # same answer either way
+    if not sender.configured and (settings.environment == "production" or not _local_site(settings)):
+        return Delivery(False, None)  # no email to send it by: the same answer as for an unknown address
     token = await _issue(db, user, "reset_password", RESET_TTL)
     link = f"{settings.public_url.rstrip('/')}/reset-password?token={token}"
     body = (f"Someone asked to reset the password for your {BRAND} account.\n\nReset it here (valid for 1 hour):\n"

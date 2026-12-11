@@ -5,7 +5,7 @@
 // countdown you can cancel. It records the application only when the employer's confirmation page
 // appears; HireFinch then emails you.
 import { call, getSettings } from "./lib/api.js";
-import { fillPages } from "./lib/flow.js";
+import { answerOpen, fillPages } from "./lib/flow.js";
 
 const MARK = "#hirefinch-apply=";
 const SCRIPTS = ["lib/matcher.js", "lib/fill.js", "lib/auto.js"];
@@ -160,8 +160,28 @@ chrome.tabs.onUpdated.addListener(async (tabId, info, tab) => {
   }
 });
 
+/** "Suggest answers" after a manual fill: profile answers and approved AI drafts are filled (every frame), never submitted. */
+async function suggestAnswers(tabId, data, open) {
+  await inject(tabId); // the approval panel lives in the top page
+  const notes = [];
+  const { answers } = await answerOpen(pageIO(tabId, data), { open }, notes);
+  if (!answers.length) return { filled: 0, notes };
+  const withAnswers = { ...data, answers: [...(data.answers || []), ...answers] };
+  await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ["lib/matcher.js", "lib/fill.js"] });
+  const results = await chrome.scripting.executeScript({ target: { tabId, allFrames: true }, func: (d) => globalThis.__hireFinchFill(d), args: [withAnswers] });
+  const reports = results.map((r) => r.result).filter(Boolean);
+  return { filled: reports.reduce((n, r) => n + r.filled.length, 0), left: [...new Set(reports.flatMap((r) => r.left))], notes };
+}
+
 // The popup's "Fill this form" hands over here, so watching continues if the popup closes.
 chrome.runtime.onMessage.addListener((msg, _sender, reply) => {
+  if (msg && msg.type === "suggest-answers" && !running.has(msg.tabId)) {
+    running.add(msg.tabId);
+    suggestAnswers(msg.tabId, msg.data, msg.open)
+      .then(reply, (e) => reply({ filled: 0, error: e.message }))
+      .finally(() => running.delete(msg.tabId));
+    return true; // async reply
+  }
   if (msg && msg.type === "fill-and-submit" && !running.has(msg.tabId)) {
     running.add(msg.tabId);
     submitAndWatch(msg.tabId, msg.data, { automatic: false })

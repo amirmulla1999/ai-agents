@@ -173,12 +173,16 @@ async def run_discovery(rt: Runtime, *, source_key: str | None = None, scheduled
             query = select(JobSource).where(mine, JobSource.key == source_key)
         floor = int((await platform_config(db, "limits"))["min_discovery_minutes"])
         interval = max(state.policy.discovery_interval_minutes, floor)
-        for source in (await db.scalars(query)).all():
+        sources = (await db.scalars(query)).all()
+        if not sources and not source_key:
+            report.errors.append("No job sources are switched on, so a search finds nothing. Turn some on in Integrations → Job sources (company boards, Jooble, Adzuna or your job-alert mailbox).")
+        for source in sources:
             if scheduled and (source.auth_ok is False or not _due(source, interval, floor)):
                 continue
             try:
                 stats = await run_source(db, rt.settings, rt.fetcher, source, rt.credentials)
-                report.sources[source.key] = f"{stats.new} new"
+                report.sources[source.key] = f"{stats.new} new" + (
+                    f", {stats.too_old} skipped as older than your posting-age limit or undated" if stats.too_old else "")
                 report.new_jobs += stats.new
             except ConnectorAuthError as exc:
                 report.sources[source.key] = "auth failed"
@@ -188,6 +192,7 @@ async def run_discovery(rt: Runtime, *, source_key: str | None = None, scheduled
                 report.errors.append(f"{source.key}: {exc}")
             except ServiceError as exc:
                 report.sources[source.key] = exc.message
+                report.errors.append(f"{source.key}: {exc.message}")
             await db.commit()
     await advance_all(rt, report)
     return report

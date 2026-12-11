@@ -58,15 +58,16 @@ def _filtered(user_id: int, q: str | None, company: str | None, title: str | Non
     if max_score is not None:
         query = query.where(JobMatch.score <= max_score)
     if min_salary is not None:
-        query = query.where(JobPosting.salary_max_lpa >= min_salary)
+        # Most postings publish no pay: keep those, drop only the ones that publish less.
+        query = query.where(or_(JobPosting.salary_max_lpa.is_(None), JobPosting.salary_max_lpa >= min_salary))
     if max_experience is not None:
         query = query.where(or_(JobPosting.experience_min.is_(None), JobPosting.experience_min <= max_experience))
     if source:
         query = query.where(JobSource.key == source)
     if status:
         query = query.where(JobPosting.status.in_(status.split(",")))
-    elif not include_duplicates:
-        # The default list leaves out jobs you dismissed; filter by "Dismissed" to see them.
+    else:
+        # The list leaves out jobs you dismissed ("Show duplicates" too); filter by "Dismissed" to see them.
         query = query.where(JobPosting.status != JobStatus.WITHDRAWN)
     if posted_after:
         query = query.where(JobPosting.posted_at >= posted_after)
@@ -95,9 +96,17 @@ async def list_jobs(
 
 
 @router.get("/export.csv")
-async def export_jobs(db: DB, user: CurrentUser, status: str | None = None,
-                      min_score: float | None = None) -> StreamingResponse:
-    query = _filtered(user.id, None, None, None, None, None, min_score, None, None, None, None, status, None, True)
+async def export_jobs(
+    db: DB, user: CurrentUser, q: str | None = Query(None, max_length=120), company: str | None = Query(None, max_length=100),
+    title: str | None = Query(None, max_length=100), location: str | None = Query(None, max_length=80),
+    work_mode: str | None = Query(None, pattern="^(remote|hybrid|onsite)$"), min_score: float | None = Query(None, ge=0, le=100),
+    max_score: float | None = Query(None, ge=0, le=100), min_salary: float | None = Query(None, ge=0, le=500),
+    max_experience: float | None = Query(None, ge=0, le=40), source: str | None = Query(None, max_length=40),
+    status: str | None = Query(None, max_length=400), posted_after: date | None = None, include_duplicates: bool = False,
+) -> StreamingResponse:
+    """The jobs you are looking at: the same filters as the list."""
+    query = _filtered(user.id, q, company, title, location, work_mode, min_score, max_score, min_salary, max_experience, source,
+                      status, posted_after, include_duplicates)
     rows = (await db.execute(query.order_by(JobPosting.id))).all()
     buffer = io.StringIO()
     writer = csv.writer(buffer)

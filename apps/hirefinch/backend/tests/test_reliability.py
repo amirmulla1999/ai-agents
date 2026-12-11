@@ -584,3 +584,30 @@ async def test_only_web_links_are_kept_as_apply_links(urt):
         stats = await ingest(db, urt.settings, source, [raw], await store.get_preferences(db, urt.user_id))
         await db.commit()
         assert (await db.get(JobPosting, stats.new_ids[0])).apply_url == "https://jobs.example.com/js1"
+
+
+async def test_stopping_mid_run_frees_the_scheduler_lease(runtime, monkeypatch):
+    """A deploy during a run must not pause that task for the 30-minute lease."""
+    import asyncio
+
+    from hirefinch import scheduler
+    from hirefinch.db import ScheduledTask
+
+    await scheduler.ensure_tasks(runtime)
+    async with runtime.sessionmaker() as db:
+        await db.execute(update(ScheduledTask).values(next_run_at=utcnow() - timedelta(minutes=1)))
+        await db.commit()
+    started = asyncio.Event()
+
+    async def hang(rt, key):  # noqa: ANN001, ANN202
+        started.set()
+        await asyncio.sleep(3600)
+
+    monkeypatch.setattr(scheduler, "run_task", hang)
+    task = asyncio.create_task(scheduler.tick(runtime))
+    await started.wait()
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    async with runtime.sessionmaker() as db:
+        assert all(t.lease_until is None for t in (await db.scalars(select(ScheduledTask))).all())

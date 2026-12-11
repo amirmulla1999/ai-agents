@@ -95,6 +95,15 @@ export function DashboardPage() {
               `; ${Object.entries(run.data.advanced).map(([k, v]) => `${v} ${STAGE_LABELS[k] ?? k.replaceAll("_", " ")}`).join(", ")}`}
             .
             {run.data.errors.length > 0 && <> Errors: {run.data.errors.join("; ")}</>}
+            {Object.keys(run.data.sources ?? {}).length > 0 && (
+              <ul className="mt-1 list-disc pl-5 text-xs">
+                {Object.entries(run.data.sources ?? {}).map(([k, v]) => (
+                  <li key={k}>
+                    {k.replaceAll("_", " ")}: {v}
+                  </li>
+                ))}
+              </ul>
+            )}
           </Alert>
         )}
         <ErrorText error={run.error} />

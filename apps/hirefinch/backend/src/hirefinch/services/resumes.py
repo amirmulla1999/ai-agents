@@ -6,6 +6,8 @@ again. Corrections are stored separately and used in place of the automatic pars
 
 from __future__ import annotations
 
+import asyncio
+
 import contextlib
 import hashlib
 import os
@@ -49,7 +51,7 @@ async def store_master(db: AsyncSession, settings: Settings, user_id: int, data:
     if len(data) > MAX_UPLOAD_BYTES:
         raise ServiceError("too_large", "resume files must be 5 MB or smaller", 413)
     try:
-        fmt, parsed = parse_resume(data, filename)
+        fmt, parsed = await asyncio.to_thread(parse_resume, data, filename)  # PDF parsing is slow: off the event loop
     except ResumeParseError as exc:
         raise ServiceError("invalid_resume", str(exc), 422) from exc
     digest = hashlib.sha256(data).hexdigest()
@@ -143,7 +145,7 @@ async def reread(db: AsyncSession, user_id: int, master_id: int) -> ResumeMaster
     if master is None or master.user_id != user_id or master.archived_at is not None:
         raise ServiceError("not_found", "resume not found", 404)
     try:
-        _, parsed = parse_resume(Path(master.file_path).read_bytes(), master.filename)
+        _, parsed = await asyncio.to_thread(parse_resume, Path(master.file_path).read_bytes(), master.filename)
     except FileNotFoundError as exc:
         raise ServiceError("file_missing", "the stored file for this resume is missing; upload it again", 410) from exc
     except ResumeParseError as exc:

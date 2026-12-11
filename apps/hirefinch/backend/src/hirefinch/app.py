@@ -47,7 +47,8 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
         yield
         stop.set()
         if task is not None:
-            with contextlib.suppress(asyncio.CancelledError):
+            # A run still going after 10 s is cancelled; it frees its lease on the way out.
+            with contextlib.suppress(asyncio.CancelledError, TimeoutError):
                 await asyncio.wait_for(task, timeout=10)
         await rt.close()
 

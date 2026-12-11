@@ -263,7 +263,9 @@ async def test_source(key: str, request: Request, db: DB, rt: URT) -> dict:
         await db.commit()
         return {"ok": False, "message": str(exc)[:500]}
     await db.commit()
-    return {"ok": True, "message": f"{stats.new} new, {stats.updated} updated, {stats.duplicates} duplicates",
+    old = (f", {stats.too_old} skipped as older than your posting-age limit (Profile → Preferences) or undated"
+           if stats.too_old else "")
+    return {"ok": True, "message": f"{stats.new} new, {stats.updated} updated, {stats.duplicates} duplicates{old}",
             "warnings": stats.warnings}
 
 
@@ -290,9 +292,26 @@ class IntegrationBody(BaseModel):
     secrets: dict[str, Annotated[str, StringConstraints(max_length=4096)] | None] = Field(default_factory=dict, max_length=5)
 
 
+# Saving these connections is how you ask for their jobs: switch the matching source on too.
+SOURCE_FOR = {"adzuna": "adzuna", "jooble": "jooble", "imap": "job_alerts", "gmail": "job_alerts"}
+
+
+async def enable_source_for(db, user_id: int, mock: bool, kind: str) -> None:  # noqa: ANN001
+    key = SOURCE_FOR.get(kind)
+    if key is None:
+        return
+    await ensure_sources(db, user_id, mock=mock)
+    source = await db.scalar(select(JobSource).where(JobSource.user_id == user_id, JobSource.key == key))
+    if source is not None and not source.enabled:
+        source.enabled = True
+        await record(db, user_id, "config.source", f"{source.name}: switched on with its connection", actor="user",
+                     entity=("job_source", source.id))
+
+
 @router.put("/integrations/{kind}")
 async def put_integration(kind: str, body: IntegrationBody, db: DB, rt: URT, app_rt: RT) -> dict:
     row = await integ.save(db, rt.settings, app_rt.box, rt.user_id, kind, body.config, body.secrets)
+    await enable_source_for(db, rt.user_id, rt.settings.mock_enabled, kind)
     await db.commit()
     if kind == "llm":
         app_rt.mark_llm_verified(rt.user_id, False)

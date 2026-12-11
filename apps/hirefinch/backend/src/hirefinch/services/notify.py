@@ -135,7 +135,8 @@ async def daily_summary(db: AsyncSession, user_id: int) -> dict:
     }
 
 
-async def enqueue_daily_summary(db: AsyncSession, user_id: int, day_label: str) -> NotificationOutbox | None:
+async def enqueue_daily_summary(db: AsyncSession, user_id: int, day_label: str, *,
+                                key: str | None = None) -> NotificationOutbox | None:
     s = await daily_summary(db, user_id)
     body = "\n".join([
         f"Job search summary for {day_label}", "",
@@ -144,4 +145,4 @@ async def enqueue_daily_summary(db: AsyncSession, user_id: int, day_label: str) 
         f"Pending approvals: {s['pending_approvals']}", f"Interviews scheduled: {s['interviews']}",
         f"Errors: {s['errors']}", f"Undeliverable notifications: {s['dead_notifications']}",
     ])
-    return await enqueue(db, user_id, "daily_summary", f"digest-{day_label}", f"Job search summary — {day_label}", body)
+    return await enqueue(db, user_id, "daily_summary", key or f"digest-{day_label}", f"Job search summary — {day_label}", body)
