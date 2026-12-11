@@ -107,7 +107,8 @@
 
   function fill(data, doc) {
     doc = doc || root.document;
-    const report = { filled: [], left: [], resume: false, resume_field: false, skipped_sensitive: 0 };
+    // open: the required questions left unanswered, with their options, for HireFinch to suggest answers to.
+    const report = { filled: [], left: [], open: [], resume: false, resume_field: false, skipped_sensitive: 0 };
     const seenRadio = new Set();
     for (const el of doc.querySelectorAll("input, textarea, select")) {
       const type = (el.type || "").toLowerCase();
@@ -160,6 +161,7 @@
           mark(group[i], true);
         } else if (group.some((r) => r.required)) {
           report.left.push(question);
+          if (question) report.open.push({ question, kind: "radio", options: group.map((r) => labelOf(r) || r.value).slice(0, 50) });
           group.forEach((r) => mark(r, false));
         }
         continue;
@@ -191,6 +193,11 @@
         mark(el, true);
       } else if (el.required || el.getAttribute("aria-required") === "true") {
         report.left.push(label || el.name || "a required field");
+        if (label) {
+          const kind = el.tagName === "SELECT" ? "select" : el.tagName === "TEXTAREA" ? "textarea" : "text";
+          const options = kind === "select" ? [...el.options].filter((o) => o.value !== "").map((o) => o.text.trim()).slice(0, 50) : [];
+          if (!["email", "tel", "url", "date", "number"].includes(type)) report.open.push({ question: label.slice(0, 500), kind, options });
+        }
         mark(el, false);
       }
     }

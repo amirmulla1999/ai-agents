@@ -22,17 +22,19 @@ import secrets
 import time
 from datetime import timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 
 from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 
-from ..db import ApiToken, Application, AppUser, JobPosting, JobStatus, ResumeVersion, UserStatus, aware, utcnow
+from ..applications.answers import classify
+from ..db import ApiToken, Application, ApplicationAnswer, AppUser, JobPosting, JobStatus, ResumeVersion, UserStatus, aware, utcnow
 from ..domain import plausible_lpa
 from ..errors import ServiceError
 from ..services import applications as app_service
+from ..services import form_answers
 from ..services.audit import record
 from ..services.job_fetch import _blocked_site
 from ..services.jobs import load_candidate
@@ -243,6 +245,67 @@ async def applied(app_id: int, body: AppliedBody, db: DB, rt: RT, user: ExtUser)
         channel="extension_auto" if body.automatic else "extension")
     await db.commit()
     return {"status": app.job.status, "outcome": app.outcome}
+
+
+# ---------------------------------------------------------------- questions the form asks beyond the profile
+
+
+class FormQuestionBody(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    kind: Literal["text", "textarea", "select", "radio"] = "text"
+    options: list[Annotated[str, Field(max_length=200)]] = Field(default_factory=list, max_length=50)
+
+
+class QuestionsBody(BaseModel):
+    questions: list[FormQuestionBody] = Field(min_length=1, max_length=form_answers.MAX_QUESTIONS)
+
+
+@router.post("/api/extension/applications/{app_id}/questions")
+async def answer_form_questions(app_id: int, body: QuestionsBody, request: Request, db: DB, rt: RT, user: ExtUser) -> dict:
+    """Answers for required questions the extension could not fill: from your profile where it can, otherwise
+    an AI draft for written answers, which the extension shows you before filling."""
+    app = await _owned_app(db, user, app_id)
+    if not await request.app.state.runtime.limiter.hit(f"extension-questions:{user.id}", 40, 3600):
+        raise ServiceError("rate_limited", "too many answer requests this hour; fill the rest yourself", 429)
+    loaded = await load_candidate(db, user.id)
+    urt = await rt.for_user(db, user.id)
+    answers = await form_answers.answer_questions(
+        [form_answers.FormQuestion(q.question.strip(), q.kind, tuple(o.strip() for o in q.options)) for q in body.questions],
+        profile=await get_profile(db, user.id), candidate=loaded[0] if loaded else None, job_title=app.job.title,
+        company=app.job.company, job_text=app.job.description_text or "", llm=urt.llm)
+    drafted = sum(a.drafted for a in answers)
+    await record(db, user.id, "extension.questions", f"{len(answers)} form questions for application {app.id}"
+                 f" ({drafted} drafted by AI)", actor="user", entity=("application", app.id))
+    await db.commit()
+    return {"answers": [a.out() for a in answers]}
+
+
+class SavedAnswer(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    answer: str = Field(min_length=1, max_length=5000)
+
+
+class SaveAnswersBody(BaseModel):
+    answers: list[SavedAnswer] = Field(min_length=1, max_length=form_answers.MAX_QUESTIONS)
+
+
+@router.post("/api/extension/applications/{app_id}/answers")
+async def save_form_answers(app_id: int, body: SaveAnswersBody, db: DB, user: ExtUser) -> dict:
+    """Answers you approved on the page are kept with the application (shown in the Application Queue)."""
+    app = await _owned_app(db, user, app_id)
+    existing = {a.question: a for a in app.answers}
+    for item in body.answers:
+        question = item.question.strip()[:1000]
+        row = existing.get(question)
+        if row is None:
+            row = ApplicationAnswer(application_id=app.id, question=question, category=classify(question))
+            app.answers.append(row)
+            existing[question] = row
+        row.answer, row.source, row.needs_user, row.sensitive = item.answer.strip(), "user", False, False
+    await record(db, user.id, "application.answer", f"{len(body.answers)} answers approved on the employer's form",
+                 actor="user", entity=("application", app.id))
+    await db.commit()
+    return {"saved": len(body.answers)}
 
 
 # ---------------------------------------------------------------- Auto-apply tickets

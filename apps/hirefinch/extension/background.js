@@ -1,9 +1,11 @@
 // Auto-apply. Runs only for a tab you opened with "Auto-apply" in HireFinch: that link carries a
-// short-lived signed ticket for one application. It fills the form, and submits only when the form is
-// certain (every required field filled, resume attached, no CAPTCHA, one Submit button), after a
-// 5-second countdown you can cancel. It records the application only when the employer's
-// confirmation page appears; HireFinch then emails you.
+// short-lived signed ticket for one application. It fills the form, page by page when the form has
+// several (lib/flow.js), and submits only when the form is certain (every required field filled,
+// resume attached, no CAPTCHA, no sign-in, one Submit button, no AI-drafted answer), after a 5-second
+// countdown you can cancel. It records the application only when the employer's confirmation page
+// appears; HireFinch then emails you.
 import { call, getSettings } from "./lib/api.js";
+import { fillPages } from "./lib/flow.js";
 
 const MARK = "#hirefinch-apply=";
 const SCRIPTS = ["lib/matcher.js", "lib/fill.js", "lib/auto.js"];
@@ -22,21 +24,58 @@ function banner(tabId, lines, tone) {
   return run(tabId, (l, t) => globalThis.HireFinchAuto.banner(l, t), lines, tone).catch(() => undefined);
 }
 
-/** Fill, check, count down, submit, then watch for the confirmation page. */
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** The page and server work lib/flow.js needs, for one tab. */
+function pageIO(tabId, data) {
+  const title = `${data.job.title} at ${data.job.company}`;
+  return {
+    fill: async (d) => {
+      await inject(tabId);
+      return run(tabId, (x) => globalThis.__hireFinchFill(x), d);
+    },
+    assess: (report) => run(tabId, (r) => globalThis.HireFinchAuto.assessStep(r, r.resume_field), report),
+    ask: async (questions) => (await call(`/applications/${data.application_id}/questions`, { method: "POST", body: { questions } })).answers,
+    approve: (items) => run(tabId, (i, t) => globalThis.HireFinchAuto.approve(i, t), items, title),
+    save: (answers) => call(`/applications/${data.application_id}/answers`, { method: "POST", body: { answers } }),
+    progress: (page, filled) => banner(tabId, [`Page ${page} done`, `${filled} field${filled === 1 ? "" : "s"} filled. Going to the next page…`], "info"),
+    signature: () => run(tabId, () => globalThis.HireFinchAuto.pageSignature()),
+    next: async (before) => {
+      if (!(await run(tabId, () => globalThis.HireFinchAuto.clickNext()))) return false;
+      for (let i = 0; i < 20; i++) { // up to 20 seconds for the next page to appear
+        await sleep(1000);
+        try {
+          await inject(tabId);
+          const now = await run(tabId, () => (document.readyState === "complete" ? globalThis.HireFinchAuto.pageSignature() : null));
+          if (now && now !== before) {
+            await sleep(800); // let the page finish drawing its fields
+            return true;
+          }
+        } catch {
+          // mid-navigation
+        }
+      }
+      return false;
+    },
+  };
+}
+
+/** Fill (page by page), check, count down, submit, then watch for the confirmation page. */
 export async function submitAndWatch(tabId, data, { automatic }) {
   const { autoSubmit = true } = await chrome.storage.local.get("autoSubmit");
-  await inject(tabId);
-  const report = await run(tabId, (d) => globalThis.__hireFinchFill(d), data);
-  const verdict = await run(tabId, (r) => globalThis.HireFinchAuto.assess(r, r.resume_field), report);
+  const { report, verdict, drafted, pages, notes } = await fillPages(pageIO(tabId, data), data, { step: autoSubmit });
   const title = `${data.job.title} at ${data.job.company}`;
-  if (!autoSubmit || !verdict.ready) {
+  const reasons = drafted && verdict.ready ? ["it holds answers drafted by AI: read them, then submit it yourself"] : verdict.reasons;
+  if (!autoSubmit || !verdict.ready || drafted || !verdict.final) {
+    const filled = report.filled_total ?? report.filled.length;
     await banner(tabId, [
-      `HireFinch filled ${report.filled.length} field${report.filled.length === 1 ? "" : "s"}${report.resume ? " and attached your resume" : ""}`,
-      ...(verdict.ready ? ["Automatic submit is off in the extension settings."] : verdict.reasons.map((r) => `Not submitted: ${r}.`)),
+      `HireFinch filled ${filled} field${filled === 1 ? "" : "s"}${pages > 1 ? ` over ${pages} pages` : ""}${report.resume ? " and attached your resume" : ""}`,
+      ...(autoSubmit ? reasons.map((r) => `Not submitted: ${r}.`) : ["Automatic submit is off in the extension settings."]),
+      ...notes,
       ...report.left.slice(0, 5).map((l) => `• ${l}`),
       "Finish the form, submit it, then click the extension → I submitted it.",
     ], "warn");
-    return { submitted: false, report, reasons: verdict.reasons };
+    return { submitted: false, report, reasons: autoSubmit ? reasons : ["automatic submit is off"] };
   }
   const go = await run(tabId, (t) => globalThis.HireFinchAuto.countdown(5, t), title);
   if (!go) return { submitted: false, report, reasons: ["cancelled by you"] };
