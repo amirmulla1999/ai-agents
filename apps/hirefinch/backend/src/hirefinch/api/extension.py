@@ -36,9 +36,9 @@ from ..errors import ServiceError
 from ..services import applications as app_service
 from ..services import form_answers
 from ..services.audit import record
+from ..services.consent import usable_profile
 from ..services.job_fetch import _blocked_site
 from ..services.jobs import load_candidate
-from ..services.settings_store import get_profile
 from ..text import resume_filename
 from .deps import DB, RT, CurrentUser, iso
 
@@ -172,7 +172,7 @@ async def autofill(app_id: int, db: DB, user: ExtUser, url: str | None = Query(N
     if url and _blocked_site(_path(url)[0]):
         raise ServiceError("not_allowed", "this site does not allow automated form filling", 422)
     app = await _owned_app(db, user, app_id)
-    profile = await get_profile(db, user.id)
+    profile = await usable_profile(db, user.id)
     version = await db.get(ResumeVersion, app.resume_version_id) if app.resume_version_id else None
     contact = (version.content or {}).get("contact", {}) if version else {}
     experience = (version.content or {}).get("experience", []) if version else []
@@ -271,7 +271,7 @@ async def answer_form_questions(app_id: int, body: QuestionsBody, request: Reque
     urt = await rt.for_user(db, user.id)
     answers = await form_answers.answer_questions(
         [form_answers.FormQuestion(q.question.strip(), q.kind, tuple(o.strip() for o in q.options)) for q in body.questions],
-        profile=await get_profile(db, user.id), candidate=loaded[0] if loaded else None, job_title=app.job.title,
+        profile=await usable_profile(db, user.id), candidate=loaded[0] if loaded else None, job_title=app.job.title,
         company=app.job.company, job_text=app.job.description_text or "", llm=urt.llm)
     drafted = sum(a.drafted for a in answers)
     await record(db, user.id, "extension.questions", f"{len(answers)} form questions for application {app.id}"

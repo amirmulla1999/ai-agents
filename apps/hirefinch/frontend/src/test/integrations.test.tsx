@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 import type { Integrations } from "../api/types";
 import { IntegrationsPage } from "../pages/Integrations";
 import { mockFetch, renderWithProviders } from "./utils";
+import { expectAccessible } from "./a11y";
 
 const view = (kind: string, secrets: string[] = []) => ({ kind, configured: secrets.length > 0, config: {}, secrets_set: secrets });
 
@@ -21,10 +22,11 @@ describe("IntegrationsPage", () => {
       if (method === "PUT" && path === "/integrations/jooble") return { json: view("jooble", ["api_key"]) };
     });
     const user = userEvent.setup();
-    renderWithProviders(<IntegrationsPage />);
+    const { container } = renderWithProviders(<IntegrationsPage />);
 
     const heading = await screen.findByRole("heading", { name: /jooble job search/i });
     await user.click(within(heading).getByRole("button")); // sections start closed
+    await expectAccessible(container, { page: false });
     const card = heading.closest("section")!;
     const secret = within(card).getByLabelText("API key") as HTMLInputElement;
     expect(secret.value).toBe("");

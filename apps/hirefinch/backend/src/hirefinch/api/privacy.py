@@ -1,14 +1,18 @@
-"""Your data: download everything kept about you (deleting the account is POST /api/auth/delete-account), and
-the published contact for privacy questions and complaints."""
+"""Your data: download everything kept about you (deleting the account is POST /api/auth/delete-account), your
+consent for each purpose, and the published contact for privacy questions and complaints."""
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
-from ..db import utcnow
+from ..db import AppUser, utcnow
 from ..errors import ServiceError
+from ..services import consent
 from ..services.audit import record
 from ..services.data_export import build_zip
 from .deps import DB, RT, CurrentUser
@@ -34,3 +38,36 @@ async def export_my_data(db: DB, rt: RT, user: CurrentUser) -> FileResponse:
     await db.commit()
     return FileResponse(path, media_type="application/zip", filename=f"hirefinch-data-{utcnow():%Y-%m-%d}.zip",
                         headers={"Cache-Control": "no-store"}, background=BackgroundTask(path.unlink, missing_ok=True))
+
+
+class ConsentBody(BaseModel):
+    granted: bool
+    source: Literal["prompt", "settings"] = "settings"
+
+
+async def _consents(db: DB, user_id: int) -> dict:
+    rows = await consent.answers(db, user_id)
+    user = await db.get(AppUser, user_id)
+    out = []
+    for p in consent.PURPOSES.values():
+        row = rows.get(p.key)
+        if p.required:
+            granted, at, version = True, user.consent_at if user else None, None
+        else:
+            granted, at, version = (row.granted, row.decided_at, row.notice_version) if row else (None, None, None)
+        out.append({"purpose": p.key, "title": p.title, "text": p.text, "without": p.without, "required": p.required,
+                    "granted": granted, "decided_at": at.isoformat() if at else None, "notice_version": version})
+    return {"notice_version": consent.NOTICE_VERSION, "purposes": out}
+
+
+@router.get("/account/consents")
+async def my_consents(db: DB, user: CurrentUser) -> dict:
+    """Each purpose with your answer: true, false, or null when you have not been asked yet."""
+    return await _consents(db, user.id)
+
+
+@router.put("/account/consents/{purpose}")
+async def set_consent(purpose: str, body: ConsentBody, db: DB, user: CurrentUser) -> dict:
+    await consent.decide(db, user.id, purpose, body.granted, source=body.source)
+    await db.commit()
+    return await _consents(db, user.id)

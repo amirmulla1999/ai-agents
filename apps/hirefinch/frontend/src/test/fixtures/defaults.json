@@ -1,0 +1,124 @@
+{
+ "policy": {
+  "auto_apply_min_score": 85,
+  "auto_apply_routes": [
+   "email"
+  ],
+  "auto_review_minutes": 60,
+  "auto_send_outreach": false,
+  "daily_application_limit": 5,
+  "digest_hour_local": 20,
+  "discovery_hours": "06:00-22:00",
+  "discovery_interval_minutes": 360,
+  "follow_up_days": 7,
+  "max_bullets_older_roles": 4,
+  "mode": "supervised",
+  "notify": [
+   "application_submitted",
+   "application_uncertain",
+   "application_failed",
+   "outreach_sent",
+   "approval_required",
+   "resume_ready",
+   "high_priority_job",
+   "daily_summary",
+   "connector_auth_expired",
+   "automation_stopped"
+  ],
+  "outreach_daily_limit": 3,
+  "send_days": [
+   0,
+   1,
+   2,
+   3,
+   4
+  ],
+  "send_windows": [
+   "09:30-12:30",
+   "14:00-16:30"
+  ],
+  "shortlist_min_score": 70,
+  "tailor_min_score": 70,
+  "timezone": "Asia/Kolkata",
+  "use_llm_for_tailoring": false,
+  "weekly_application_limit": 20
+ },
+ "preferences": {
+  "excluded_companies": [],
+  "excluded_keywords": [],
+  "fx_rates_to_inr": {},
+  "include_undated": false,
+  "max_experience_gap_years": 2.0,
+  "max_posting_age_days": 7,
+  "min_compensation_lpa": null,
+  "onsite_only_in_preferred_locations": false,
+  "preferred_locations": [],
+  "target_companies": [],
+  "target_compensation_lpa": null,
+  "target_roles": [],
+  "thresholds": {
+   "good": 70,
+   "high": 85,
+   "review": 55
+  },
+  "weights": {
+   "compensation": 10.0,
+   "domain": 10.0,
+   "experience": 25.0,
+   "location": 10.0,
+   "role": 15.0,
+   "technical": 30.0
+  },
+  "work_modes": [
+   "remote",
+   "hybrid",
+   "onsite"
+  ]
+ },
+ "profile": {
+  "authorized_to_work_in": [],
+  "common_answers": {
+   "accept_declarations": false,
+   "background_check_consent": null,
+   "country_of_residence": null,
+   "criminal_record": null,
+   "highest_education": null,
+   "how_did_you_hear": null,
+   "managed_team": null,
+   "willing_onsite": null
+  },
+  "contact_email": null,
+  "count_internships_as_experience": false,
+  "current_ctc_lpa": null,
+  "custom_answers": {},
+  "declined_skills": [],
+  "email_style": {
+   "html": true,
+   "length": "short",
+   "signature": null,
+   "subject_template": null,
+   "template": null,
+   "tone": "professional"
+  },
+  "expected_ctc_lpa": null,
+  "full_name": null,
+  "headline": null,
+  "linkedin_url": null,
+  "location": null,
+  "notice_period_days": null,
+  "notification_email": null,
+  "phone": null,
+  "portfolio_url": null,
+  "requires_sponsorship": null,
+  "self_identification": {
+   "date_of_birth": null,
+   "disability": null,
+   "ethnicity": null,
+   "gender": null,
+   "pronouns": null,
+   "veteran": null
+  },
+  "verified_extra_skills": [],
+  "willing_to_relocate": null
+ }
+}

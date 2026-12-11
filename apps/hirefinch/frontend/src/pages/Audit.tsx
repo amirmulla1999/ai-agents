@@ -186,7 +186,7 @@ export function AuditPage() {
                   <th className="py-2 pr-3">When</th>
                   <th className="pr-3">What happened</th>
                   <th className="pr-3">About</th>
-                  <th />
+                  <th><span className="sr-only">Details</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">

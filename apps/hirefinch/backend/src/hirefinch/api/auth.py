@@ -108,6 +108,8 @@ class RegisterBody(BaseModel):
     password: str = Field(max_length=256)
     full_name: str | None = Field(default=None, max_length=200)
     consent: bool = False
+    # Optional purposes ticked on the form (services/consent.py); left out = asked after sign-in.
+    choices: dict[Literal["ai", "self_id"], bool] = Field(default_factory=dict)
     account_type: Literal["seeker", "employer"] = "seeker"  # "Looking for a job" or "I'm hiring"
 
 
@@ -116,7 +118,8 @@ async def register(body: RegisterBody, request: Request, db: DB, rt: RT, setting
     await _rate_limit(request, "register", 10)
     sender = await system_sender(db, settings, rt.http, rt.box)
     delivery = await accounts.register(db, settings, sender, email=body.email, password=body.password,
-                                       full_name=body.full_name, consent=body.consent, account_type=body.account_type)
+                                       full_name=body.full_name, consent=body.consent, account_type=body.account_type,
+                                       choices=body.choices)
     await db.commit()
     if delivery.active:
         return {"message": "Your account is ready. Sign in to get started.", "active": True}

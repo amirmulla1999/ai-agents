@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it } from "vitest";
 import { ResumeBuilderPage } from "../pages/ResumeBuilder";
 import { mockFetch, renderWithProviders } from "./utils";
+import { expectAccessible } from "./a11y";
 
 describe("ResumeBuilderPage", () => {
   afterEach(() => localStorage.clear());
@@ -20,9 +21,10 @@ describe("ResumeBuilderPage", () => {
       }
     });
     const user = userEvent.setup();
-    renderWithProviders(<ResumeBuilderPage />);
+    const { container } = renderWithProviders(<ResumeBuilderPage />);
 
     await user.click(await screen.findByRole("button", { name: /Start blank/ }));
+    await expectAccessible(container, { page: false });
     await user.type(screen.getByLabelText("Bullet"), "made login api");
     await user.click(screen.getByRole("button", { name: /Improve/ }));
 

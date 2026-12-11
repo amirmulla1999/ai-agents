@@ -15,7 +15,8 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import AutomationPolicyRow, UserProfile
-from ..domain import ApplicationMode, AutomationPolicy, Preferences, Profile, starter_preferences
+from ..domain import ApplicationMode, AutomationPolicy, Preferences, Profile, SelfIdentification, starter_preferences
+from ..errors import ServiceError
 from .audit import record
 
 log = logging.getLogger(__name__)
@@ -82,8 +83,15 @@ async def get_preferences(db: AsyncSession, user_id: int) -> Preferences:
     return _load(Preferences, row.preferences, "preferences", user_id)
 
 
-async def save_profile(db: AsyncSession, user_id: int, profile: Profile) -> None:
+async def save_profile(db: AsyncSession, user_id: int, profile: Profile, *, checked: bool = False) -> None:
+    """``checked``: the caller already applied the consent rules (``services/consent.py``)."""
     row = await _profile_row(db, user_id)
+    if not checked and profile.self_identification != _load(Profile, row.profile, "profile", user_id).self_identification:
+        from . import consent
+
+        if profile.self_identification != SelfIdentification() and not await consent.allowed(db, user_id, "self_id"):
+            raise ServiceError("consent_required", "to keep equal-opportunity answers, allow it first "
+                               "(Account → Privacy choices)", 409)
     row.profile = profile.model_dump(mode="json")
     await record(db, user_id, "config.profile", "profile updated", actor="user")
 

@@ -56,7 +56,7 @@ class Runtime:
     _verified: set[int] = field(default_factory=set)
 
     async def for_user(self, db: AsyncSession, user_id: int) -> UserRuntime:
-        from .services import integrations  # local: services import the runtime type
+        from .services import consent, integrations  # local: services import the runtime type
 
         if self.sender_override is not None:
             sender = self.sender_override
@@ -71,6 +71,9 @@ class Runtime:
             llm, llm_error = self.llm_override, None
         else:
             llm, llm_error = integrations.build_llm(self.settings, self.box, await integrations.get_row(db, user_id, "llm"))
+        if llm is not None and not await consent.allowed(db, user_id, "ai"):
+            # Personal data goes to an AI provider only with the person's consent for that purpose.
+            llm, llm_error = None, "AI help is off: allow it in Account → Privacy choices"
         if llm is not None:
             from .services.ai_budget import BudgetedLLM
 

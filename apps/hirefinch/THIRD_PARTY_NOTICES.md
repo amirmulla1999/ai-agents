@@ -2,7 +2,7 @@
 
 ## Resume Skills
 
-Five SKILL.md guides from https://github.com/paramchoudhary/resumeskills are installed unmodified in
+Four SKILL.md guides from https://github.com/paramchoudhary/resumeskills are installed unmodified in
 `backend/src/hirefinch/resume/skillpacks/` (pinned to commit 74ae19e7c62b0516d1c298328e5544976c12da5d, with
 checksums in `manifest.json`), and the guidance in `backend/src/hirefinch/resume/coaching.py` (bullet formulas,
 action-verb groups, tech-resume advice) is adapted from them. Used under the MIT License:

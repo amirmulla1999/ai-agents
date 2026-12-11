@@ -400,6 +400,22 @@ class FollowUp(Base):
     created_at: Mapped[datetime] = _ts()
 
 
+class UserConsent(Base):
+    """The person's current answer for one purpose of processing (see ``services/consent.py``), with the
+    version of the privacy notice they answered. Every change is also in the activity log."""
+
+    __tablename__ = "user_consent"
+    __table_args__ = (UniqueConstraint("user_id", "purpose"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    purpose: Mapped[str] = mapped_column(String(40))
+    granted: Mapped[bool] = mapped_column(Boolean)
+    notice_version: Mapped[str] = mapped_column(String(20))
+    source: Mapped[str] = mapped_column(String(20))  # signup, prompt, settings, migration
+    decided_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
 class JobOffer(Base):
     """The offer for a job, as the person entered it, with a reminder before the deadline."""
 

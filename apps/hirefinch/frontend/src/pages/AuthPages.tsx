@@ -193,9 +193,10 @@ export function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
+  const [choices, setChoices] = useState({ ai: false, self_id: false });
   const [done, setDone] = useState<AuthMessage | null>(null);
   const form = useSubmit(
-    () => api<AuthMessage>("/auth/register", { method: "POST", body: { email, password, full_name: name || null, consent, account_type: accountType } }),
+    () => api<AuthMessage>("/auth/register", { method: "POST", body: { email, password, full_name: name || null, consent, account_type: accountType, choices: accountType === "seeker" ? choices : {} } }),
     setDone,
   );
   const short = password.length > 0 && password.length < 12;
@@ -249,6 +250,19 @@ export function RegisterPage() {
             <AuthLink to="/privacy">privacy notice</AuthLink>.
           </span>
         </label>
+        {accountType === "seeker" && (
+          <fieldset className="space-y-2 text-sm text-slate-600">
+            <legend className="mb-1 font-medium text-slate-700">Optional, and you can change them later</legend>
+            <label className="flex items-start gap-2.5">
+              <input type="checkbox" className="mt-0.5 size-4 rounded border-slate-300 accent-indigo-600" checked={choices.ai} onChange={(e) => setChoices({ ...choices, ai: e.target.checked })} />
+              <span>Send my resume and the jobs I look at to the AI provider I set up, for matching, tailored resumes and drafts.</span>
+            </label>
+            <label className="flex items-start gap-2.5">
+              <input type="checkbox" className="mt-0.5 size-4 rounded border-slate-300 accent-indigo-600" checked={choices.self_id} onChange={(e) => setChoices({ ...choices, self_id: e.target.checked })} />
+              <span>Keep the equal-opportunity answers I enter (gender, ethnicity, disability, date of birth) and use them on application forms.</span>
+            </label>
+          </fieldset>
+        )}
         <FormError message={form.error} />
         <SubmitButton busy={form.busy} disabled={!email || password.length < 12 || !consent}>
           Create account
@@ -395,6 +409,14 @@ export function PrivacyPage() {
         <section>
           <h3 className="font-semibold text-slate-900">Where your data goes</h3>
           <p className="mt-1">Emails are sent through the email account you connect. If you connect an AI provider and turn it on, resume and job text are sent to that provider to reword summaries and emails.</p>
+        </section>
+        <section>
+          <h3 className="font-semibold text-slate-900">Your choices</h3>
+          <p className="mt-1">
+            Two uses are optional and asked for separately: sending your resume and job text to the AI provider you set up, and keeping your
+            equal-opportunity answers to fill forms. Refusing either does not stop you using HireFinch. Change them at any time in Account → Privacy
+            choices; withdrawing the second deletes those answers.
+          </p>
         </section>
         <section>
           <h3 className="font-semibold text-slate-900">Getting a copy of your data</h3>

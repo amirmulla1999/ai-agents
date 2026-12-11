@@ -162,14 +162,19 @@ PASSWORD = "correct-horse-battery-staple"
 
 
 async def make_user(sessionmaker, email: str, role: str = "user", status: str = "active") -> int:
-    """A verified account, created directly (registration itself is tested in test_accounts)."""
-    from hirefinch.db import AppUser, utcnow
+    """A verified account that has agreed to every optional purpose, created directly (registration and
+    consent are tested in test_accounts and test_consent)."""
+    from hirefinch.db import AppUser, UserConsent, utcnow
     from hirefinch.security.passwords import hash_password
+    from hirefinch.services.consent import NOTICE_VERSION, OPTIONAL
 
     async with sessionmaker() as db:
         user = AppUser(email=email, password_hash=hash_password(PASSWORD), role=role, status=status,
                        email_verified_at=utcnow(), consent_at=utcnow())
         db.add(user)
+        await db.flush()
+        db.add_all(UserConsent(user_id=user.id, purpose=p, granted=True, notice_version=NOTICE_VERSION, source="signup",
+                               decided_at=utcnow()) for p in OPTIONAL)
         await db.commit()
         return user.id
 

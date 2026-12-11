@@ -33,6 +33,7 @@ import { isAdmin } from "../auth";
 import { ChatPanel } from "./chat/ChatPanel";
 import { cx } from "./ui";
 import { BRAND, TAGLINE } from "../brand";
+import { ConsentPrompt } from "./PrivacyChoices";
 
 type Item = { to: string; label: string; icon: typeof Activity; end?: boolean; superadmin?: boolean };
 
@@ -250,7 +251,10 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
         </div>
       </nav>
       <main id="main" className={cx("min-w-0 flex-1", onAssistantPage ? "p-0 md:p-4" : "px-4 pb-24 pt-6 md:px-10 md:pb-24 md:pt-8")}>
-        <div className={cx("mx-auto", onAssistantPage ? "max-w-none" : "max-w-7xl")}>{children}</div>
+        <div className={cx("mx-auto", onAssistantPage ? "max-w-none" : "max-w-7xl")}>
+          {user.account_type !== "employer" && !onAssistantPage && <ConsentPrompt />}
+          {children}
+        </div>
       </main>
 
       {!onAssistantPage && (

@@ -52,6 +52,7 @@ from .jobs import latest_match, load_candidate
 from ..text import format_phone, full_url, resume_filename
 from .email_compose import EmailFacts, _signature, plain_text
 from .notify import notify_application_result, notify_approval_needed, notify_auto_scheduled
+from .consent import usable_profile
 from .settings_store import get_policy_state, get_preferences, get_profile
 from .tailoring import latest_version
 
@@ -117,7 +118,7 @@ async def prepare(db: AsyncSession, rt: Runtime, job: JobPosting, *, actor: str 
     if loaded is None:
         raise ServiceError("no_resume", "upload a master resume first", 409)
     candidate, _ = loaded
-    profile = await get_profile(db, job.user_id)
+    profile = await usable_profile(db, job.user_id)
     state = await get_policy_state(db, job.user_id)
 
     app = await db.scalar(select(Application).where(Application.job_id == job.id))

@@ -46,6 +46,7 @@ from ..errors import ServiceError
 from ..notifications.email import EmailError, EmailSender, OutgoingEmail, message_id_for
 from ..security.passwords import WeakPassword, check_strength, hash_password, verify_password
 from .audit import record
+from .consent import record_signup
 from .integrations import platform_config
 from ..config import BRAND
 
@@ -131,7 +132,8 @@ async def _verification_mail(db: AsyncSession, settings: Settings, sender: Email
 
 
 async def register(db: AsyncSession, settings: Settings, sender: EmailSender, *, email: str, password: str,
-                   full_name: str | None, consent: bool, account_type: str = AccountType.SEEKER) -> Delivery:
+                   full_name: str | None, consent: bool, account_type: str = AccountType.SEEKER,
+                   choices: dict[str, bool] | None = None) -> Delivery:
     if not consent:
         raise ServiceError("consent_required", "accept the terms and privacy notice to create an account", 422)
     email = normalize_email(email)
@@ -165,6 +167,7 @@ async def register(db: AsyncSession, settings: Settings, sender: EmailSender, *,
     await db.flush()
     await record(db, user.id, "account.registered", "account created" if verify else "account created without email confirmation",
                  actor="user")
+    await record_signup(db, user.id, choices or {})
     if not verify:
         # email_verified_at stays empty: if the real owner of the address later signs in with Google,
         # this account is reset to them (see google_account).

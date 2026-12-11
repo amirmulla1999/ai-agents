@@ -5,6 +5,7 @@ import type { MyOrganizations, OrganizationDetail, OrgPermissions } from "../api
 import { RegisterPage } from "../pages/AuthPages";
 import { OrganizationPage } from "../pages/Organization";
 import { mockFetch, renderWithProviders } from "./utils";
+import { expectAccessible } from "./a11y";
 
 const OWNER: OrgPermissions = { edit: true, edit_domain: true, verify: true, invite: false, invite_admins: true, manage_roles: true };
 const NONE: OrgPermissions = { edit: false, edit_domain: false, verify: false, invite: false, invite_admins: false, manage_roles: false };
@@ -51,9 +52,10 @@ describe("Organisation page", () => {
       if (method === "GET" && path === "/organizations/7") return { json: created };
     });
     const user = userEvent.setup();
-    renderWithProviders(<OrganizationPage />, { route: "/organization" });
+    const { container } = renderWithProviders(<OrganizationPage />, { route: "/organization" });
 
     const create = await screen.findByRole("button", { name: "Create organisation" });
+    await expectAccessible(container, { page: false });
     expect(create).toBeDisabled();
     await user.type(screen.getByLabelText("Company name"), "Acme Robotics");
     await user.type(screen.getByLabelText(/^Company domain/), "acme.example.com");

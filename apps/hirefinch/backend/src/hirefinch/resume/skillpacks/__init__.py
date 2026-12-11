@@ -34,13 +34,6 @@ TASKS: dict[str, list[tuple[str, tuple[str, ...]]]] = {
         ("resume-section-builder.md", ("Professional Summary Section",)),
         ("tech-resume-optimizer.md", ("Tech Resume Philosophy",)),
     ],
-    "skills": [
-        ("resume-section-builder.md", ("Skills Section",)),
-        ("tech-resume-optimizer.md", ("Technical Skills Section",)),
-    ],
-    "ats": [
-        ("resume-ats-optimizer.md", ("ATS Compatibility Checklist", "Common ATS Failure Patterns")),
-    ],
     "interview": [
         ("interview-prep-generator.md", ("The STAR Method Detailed", "Story Banking Process", "Questions to Ask Interviewers",
                                          "Handling Difficult Questions")),
@@ -98,7 +91,7 @@ def _clean(section: str) -> str:
 
 @lru_cache
 def guide(task: str) -> str:
-    """Reference material for ``task`` ("bullets", "summary", "skills", "ats", "interview"), or "" if none
+    """Reference material for ``task`` ("bullets", "summary", "interview"), or "" if none
     could be loaded. Wrapped in a tag so prompts can say it is guidance, not facts about the person."""
     files = _verified()
     chunks: list[str] = []

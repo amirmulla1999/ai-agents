@@ -475,6 +475,7 @@ function ProfileForm({ initial }: { initial: Profile }) {
 
       <Collapsible summary={selfSet ? `${selfSet} of 6 answered. Only used exactly as you wrote it.` : "Optional equal-opportunity answers. Empty means you answer them yourself."}>
         <Card title="Self-identification (optional)">
+          <p className="mb-3 text-xs text-slate-500">Saved and used on forms only if you allow it under Account → Privacy choices.</p>
           <SelfId value={p.self_identification ?? EMPTY_SELF_ID} onChange={(self_identification) => setP({ ...p, self_identification })} />
           {row("self")}
         </Card>

@@ -43,7 +43,7 @@ describe("LoginPage", () => {
 
 describe("RegisterPage", () => {
   it("shows the development link when the API returns one", async () => {
-    mockFetch(({ method, path }) => {
+    const calls = mockFetch(({ method, path }) => {
       if (path === "/auth/google/config") return { json: { enabled: false } };
       if (method === "POST" && path === "/auth/register") {
         return { json: { message: "Check your inbox.", dev_link: "http://localhost/verify#token=abc" } };
@@ -54,10 +54,12 @@ describe("RegisterPage", () => {
 
     await user.type(screen.getByLabelText("Email"), "new@example.com");
     await user.type(screen.getByLabelText("Password"), "a long enough password");
-    await user.click(screen.getByRole("checkbox"));
+    await user.click(screen.getByRole("checkbox", { name: /I agree/ }));
+    await user.click(screen.getByRole("checkbox", { name: /AI provider/ })); // optional, asked separately
     await user.click(screen.getByRole("button", { name: /create account/i }));
 
     expect(await screen.findByText(/no platform email is configured/i)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "http://localhost/verify#token=abc" })).toHaveAttribute("href", "http://localhost/verify#token=abc");
+    expect(calls.find((c) => c.path === "/auth/register")?.body).toMatchObject({ consent: true, choices: { ai: true, self_id: false } });
   });
 });

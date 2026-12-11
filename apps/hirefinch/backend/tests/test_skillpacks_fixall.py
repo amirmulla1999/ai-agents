@@ -25,7 +25,7 @@ def test_guides_are_pinned_trimmed_and_never_advise_estimating():
         text = skillpacks.guide(task)
         assert text.startswith("<writing_guide>") and len(text) <= skillpacks.MAX_CHARS + 40
         assert "estimat" not in text.lower() and "approximat" not in text.lower()
-    assert len(skillpacks.status()["installed"]) == 5
+    assert len(skillpacks.status()["installed"]) == 4
 
 
 def test_a_modified_guide_is_ignored(tmp_path, monkeypatch):
