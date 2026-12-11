@@ -223,9 +223,20 @@ async def shortlist(job_id: int, db: DB, user: CurrentUser) -> dict:
     return {"status": job.status}
 
 
+# Per user and hour, for the actions that call the AI (your key or the shared one).
+TAILOR_PER_HOUR = 20
+PROCESS_PER_HOUR = 30
+
+
+async def _ai_limit(request: Request, bucket: str, user_id: int, per_hour: int) -> None:
+    if not await request.app.state.runtime.limiter.hit(f"{bucket}:{user_id}", per_hour, 3600):
+        raise ServiceError("rate_limited", f"that's {per_hour} in the last hour, the most at once; try again later", 429)
+
+
 @router.post("/{job_id}/tailor")
-async def tailor_resume(job_id: int, db: DB, rt: URT, user: CurrentUser) -> dict:
+async def tailor_resume(job_id: int, request: Request, db: DB, rt: URT, user: CurrentUser) -> dict:
     job = await get_owned(db, JobPosting, job_id, user, "job")
+    await _ai_limit(request, "tailor", user.id, TAILOR_PER_HOUR)
     if job.status == JobStatus.MATCH_EVALUATED:
         await transition(db, job, JobStatus.SHORTLISTED, reason="resume requested by you", actor="user")
     version = await generate(db, rt.settings, job, rt.llm, actor="user")
@@ -242,9 +253,10 @@ async def prepare_application(job_id: int, db: DB, rt: URT, user: CurrentUser) -
 
 
 @router.post("/{job_id}/process")
-async def process(job_id: int, db: DB, rt: URT, user: CurrentUser) -> dict:
+async def process(job_id: int, request: Request, db: DB, rt: URT, user: CurrentUser) -> dict:
     """Run every pipeline stage this job is ready for, under the current policy."""
     job = await get_owned(db, JobPosting, job_id, user, "job")
+    await _ai_limit(request, "process", user.id, PROCESS_PER_HOUR)
     stages = await advance(db, rt, job)
     await db.commit()
     return {"stages": stages, "status": job.status}

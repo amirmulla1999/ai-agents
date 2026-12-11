@@ -32,9 +32,17 @@ CSRF_COOKIE = "job_agent_csrf"
 CSRF_HEADER = "x-csrf-token"
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
+def _client(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
+
+
+def _guard(request: Request) -> accounts.SignInGuard:
+    return accounts.SignInGuard(request.app.state.runtime.limiter, _client(request))
+
+
 async def _rate_limit(request: Request, bucket: str, limit: int, window: int = 900) -> None:
     """Per client IP and bucket (sign-in, sign-up, reset); shared through Redis when configured."""
-    key = f"{bucket}:{request.client.host if request.client else 'unknown'}"
+    key = f"{bucket}:{_client(request)}"
     if not await request.app.state.runtime.limiter.hit(key, limit, window):
         raise HTTPException(429, "too many attempts; wait a few minutes and try again")
 
@@ -147,12 +155,12 @@ class LoginBody(BaseModel):
 @router.post("/login")
 async def login(body: LoginBody, request: Request, response: Response, db: DB, settings: AppSettings) -> dict:
     await _rate_limit(request, "login", 20)
-    user = await accounts.authenticate(db, body.email, body.password)
+    user = await accounts.authenticate(db, body.email, body.password, _guard(request))
     if user.totp_enabled_at is not None:
-        await db.commit()
         # Password was right; no session until the second factor is checked.
-        return {"authenticated": False, "two_factor_required": True,
-                "challenge": accounts.two_factor_challenge(settings, user)}
+        challenge = await accounts.two_factor_challenge(db, user)
+        await db.commit()
+        return {"authenticated": False, "two_factor_required": True, "challenge": challenge}
     token = await accounts.create_session(db, settings, user, request.headers.get("user-agent"))
     await db.commit()
     _set_session(response, token, settings)
@@ -168,7 +176,7 @@ class TwoFactorBody(BaseModel):
 async def login_two_factor(body: TwoFactorBody, request: Request, response: Response, db: DB, rt: RT,
                            settings: AppSettings) -> dict:
     await _rate_limit(request, "login-2fa", 20)
-    user = await accounts.complete_two_factor(db, settings, rt.box, body.challenge, body.code)
+    user = await accounts.complete_two_factor(db, rt.box, _guard(request), body.challenge, body.code)
     token = await accounts.create_session(db, settings, user, request.headers.get("user-agent"))
     await db.commit()
     _set_session(response, token, settings)
@@ -276,9 +284,10 @@ async def google_callback(request: Request, db: DB, rt: RT, settings: AppSetting
     except ServiceError as exc:
         return fail(exc.code)
     if user.totp_enabled_at is not None:
+        challenge = await accounts.two_factor_challenge(db, user)
         await db.commit()
         # The fragment never reaches the server or its logs; the page posts it with the code.
-        response = RedirectResponse(f"{base}/login#challenge={accounts.two_factor_challenge(settings, user)}", 303)
+        response = RedirectResponse(f"{base}/login#challenge={challenge}", 303)
     else:
         user.last_login_at, user.retention_warned_at = utcnow(), None
         token = await accounts.create_session(db, settings, user, request.headers.get("user-agent"))

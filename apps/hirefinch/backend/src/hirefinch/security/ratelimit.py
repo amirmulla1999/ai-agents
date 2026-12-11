@@ -2,7 +2,8 @@
 
 With ``HIREFINCH_REDIS_URL`` set, counters live in Redis and are shared by every backend instance.
 Without it (or if Redis is unreachable) an in-process counter is used, which is correct for a single
-instance. Account lockout after repeated failures is separate and stored in the database.
+instance. Failed sign-ins are counted here too (``services/accounts.py``): per account and address, and per
+account from every address with a higher limit.
 """
 
 from __future__ import annotations
@@ -41,6 +42,14 @@ class MemoryLimiter:
         hits.append(now)
         return True
 
+    async def blocked(self, key: str, limit: int, window: int) -> bool:
+        """Whether ``key`` has used its ``limit`` in the last ``window`` seconds, without counting a hit."""
+        hits = self._hits.get(key)
+        if not hits:
+            return False
+        now = time.monotonic()
+        return sum(1 for t in hits if now - t <= window) >= limit
+
     def clear(self) -> None:
         self._hits.clear()
         self._windows.clear()
@@ -62,6 +71,15 @@ class RedisLimiter:
             log.warning("rate limiter falling back to memory: %s", exc.__class__.__name__)
             return await self._fallback.hit(key, limit, window)
         return int(count) <= limit
+
+    async def blocked(self, key: str, limit: int, window: int) -> bool:
+        bucket = f"hirefinch:rl:{key}:{int(time.time() // window)}"
+        try:
+            count = await self._redis.get(bucket)
+        except Exception as exc:
+            log.warning("rate limiter falling back to memory: %s", exc.__class__.__name__)
+            return await self._fallback.blocked(key, limit, window)
+        return int(count or 0) >= limit
 
     def clear(self) -> None:
         self._fallback.clear()

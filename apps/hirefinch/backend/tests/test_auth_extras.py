@@ -80,16 +80,6 @@ async def test_guessing_codes_locks_the_account_even_after_fresh_password_sign_i
         assert again.status_code == 429  # locked: even the right password waits
 
 
-def test_challenges_expire_and_cannot_be_forged(settings):
-    from itsdangerous import URLSafeTimedSerializer
-
-    forged = URLSafeTimedSerializer("not-the-server-key", salt="hirefinch-2fa").dumps({"u": 1, "n": "x"})
-    from hirefinch.services.accounts import _challenges
-
-    with pytest.raises(Exception):
-        _challenges(settings).loads(forged, max_age=300)
-
-
 # ---------------------------------------------------------------- Sign in with Google
 
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)

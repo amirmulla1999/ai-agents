@@ -112,7 +112,10 @@ async def run_now(request: Request, rt: URT, source: str | None = None) -> dict:
 
 
 @router.post("/automation/advance")
-async def advance_now(rt: URT) -> dict:
+async def advance_now(request: Request, rt: URT) -> dict:
+    # Each run can tailor a resume and draft emails for every ready job, with your AI key or the shared one.
+    if not await request.app.state.runtime.limiter.hit(f"advance-now:{rt.user_id}", 6, 3600):
+        raise ServiceError("rate_limited", "jobs were advanced several times this hour; it also runs on its own schedule", 429)
     report = await advance_all(rt)
     return {"advanced": report.advanced, "errors": report.errors}
 

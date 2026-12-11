@@ -3,8 +3,11 @@
 * Responses never reveal whether an email is registered (register / forgot-password always say
   "check your email").
 * Sessions and tokens are random; only their SHA-256 is stored. Tokens are single-use and expire.
-* 10 failed sign-ins lock an account for 15 minutes. Changing or resetting a password ends every
-  other session.
+* Failed sign-ins (wrong password or wrong second-factor code) are counted per account and address:
+  10 in 15 minutes stop that address for that account, so a stranger who knows someone's email cannot
+  lock them out from elsewhere. 50 in 15 minutes from all addresses together stop the account, against
+  guessing spread over many addresses. Changing or resetting a password ends every other session.
+* A two-factor challenge is a single-use token: spent by the right code, or after 5 wrong ones.
 * System emails (verify, reset) go through the platform sender the superadmin configures. Outside
   production, when none is configured, the link is returned to the caller instead, for local testing.
 """
@@ -15,6 +18,7 @@ import hashlib
 import secrets
 from dataclasses import dataclass
 from datetime import timedelta
+from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import delete, select, update
@@ -47,8 +51,10 @@ from ..config import BRAND
 
 VERIFY_TTL = timedelta(hours=48)
 RESET_TTL = timedelta(hours=1)
-MAX_FAILED = 10
+MAX_FAILED = 10  # per account and address, in LOCKOUT
+ACCOUNT_MAX_FAILED = 50  # per account from every address, in LOCKOUT
 LOCKOUT = timedelta(minutes=15)
+LOCKED = "too many failed sign-ins; try again in 15 minutes"
 _TOUCH = timedelta(minutes=5)
 
 
@@ -182,29 +188,55 @@ async def resend_verification(db: AsyncSession, settings: Settings, sender: Emai
     return await _verification_mail(db, settings, sender, user)
 
 
-async def authenticate(db: AsyncSession, email: str, password: str) -> AppUser:
+@dataclass
+class SignInGuard:
+    """Counts failed sign-ins in the shared rate limiter (Redis when configured), per account and address
+    (``client``) and per account. Nothing is stored on the account, so the count expires on its own."""
+
+    limiter: Any
+    client: str = "unknown"
+
+    def _keys(self, user_id: int) -> tuple[tuple[str, int], tuple[str, int]]:
+        return ((f"signin-fail:{user_id}:{self.client}", MAX_FAILED),
+                (f"signin-fail:{user_id}", ACCOUNT_MAX_FAILED))
+
+    async def check(self, user_id: int) -> None:
+        window = int(LOCKOUT.total_seconds())
+        for key, limit in self._keys(user_id):
+            if await self.limiter.blocked(key, limit, window):
+                raise ServiceError("locked", LOCKED, 429)
+
+    async def failed(self, db: AsyncSession, user: AppUser) -> None:
+        window = int(LOCKOUT.total_seconds())
+        (pair, pair_limit), (account, account_limit) = self._keys(user.id)
+        await self.limiter.hit(pair, pair_limit, window)
+        await self.limiter.hit(account, account_limit, window)
+        if await self.limiter.blocked(account, account_limit, window):
+            await record(db, user.id, "account.locked",
+                         "sign-in paused for 15 minutes after many failed attempts from several addresses",
+                         level="warning")
+        await db.commit()
+
+
+async def authenticate(db: AsyncSession, email: str, password: str, guard: SignInGuard) -> AppUser:
     try:
         email = normalize_email(email)
     except ServiceError:
         raise ServiceError("bad_credentials", "wrong email or password", 401) from None
     user = await db.scalar(select(AppUser).where(AppUser.email == email))
     now = utcnow()
-    if user is not None and user.locked_until and aware(user.locked_until) > now:
-        raise ServiceError("locked", "too many failed sign-ins; try again in 15 minutes", 429)
+    if user is not None:
+        await guard.check(user.id)
     if user is None or not verify_password(password, user.password_hash):
         if user is not None:
-            user.failed_logins += 1
-            if user.failed_logins >= MAX_FAILED:
-                user.locked_until, user.failed_logins = now + LOCKOUT, 0
-                await record(db, user.id, "account.locked", "locked after repeated failed sign-ins", level="warning")
-            await db.commit()
+            await guard.failed(db, user)
         raise ServiceError("bad_credentials", "wrong email or password", 401)
     if user.status == UserStatus.DISABLED:
         raise ServiceError("disabled", "this account is disabled; contact the administrator", 403)
     if user.status == UserStatus.PENDING:
         raise ServiceError("unverified", "confirm your email first: check your inbox for the link", 403)
     if user.totp_enabled_at is not None:
-        return user  # failures are cleared only once the second step succeeds, so guessing codes still locks the account
+        return user  # a right password does not clear the count, so guessing codes still runs into the limit
     user.failed_logins, user.locked_until, user.last_login_at, user.retention_warned_at = 0, None, now, None
     return user
 
@@ -334,17 +366,17 @@ async def ensure_superadmin_role(db: AsyncSession, settings: Settings) -> None:
 
 # ---------------------------------------------------------------- two-factor sign-in (TOTP)
 
-CHALLENGE_TTL = 300  # seconds to enter the code after the password
+CHALLENGE = "login_2fa"  # AuthToken purpose
+CHALLENGE_TTL = timedelta(minutes=5)  # to enter the code after the password
+CHALLENGE_TRIES = 5  # wrong codes before the challenge is spent
 
 
-def _challenges(settings: Settings):  # noqa: ANN202
-    from itsdangerous import URLSafeTimedSerializer
-
-    return URLSafeTimedSerializer(settings.secret, salt="hirefinch-2fa")
-
-
-def two_factor_challenge(settings: Settings, user: AppUser) -> str:
-    return _challenges(settings).dumps({"u": user.id, "n": secrets.token_hex(8)})
+async def two_factor_challenge(db: AsyncSession, user: AppUser) -> str:
+    """A new single-use challenge for the second step; earlier ones (used or not) are removed. The caller commits."""
+    await db.execute(delete(AuthToken).where(AuthToken.user_id == user.id, AuthToken.purpose == CHALLENGE))
+    token = secrets.token_urlsafe(32)
+    db.add(AuthToken(user_id=user.id, purpose=CHALLENGE, token_hash=_hash(token), expires_at=utcnow() + CHALLENGE_TTL))
+    return token
 
 
 async def setup_totp(db: AsyncSession, box, user: AppUser) -> dict:  # noqa: ANN001
@@ -392,26 +424,30 @@ async def check_second_factor(db: AsyncSession, box, user: AppUser, code: str) -
     return False
 
 
-async def complete_two_factor(db: AsyncSession, settings: Settings, box, challenge: str, code: str) -> AppUser:  # noqa: ANN001
-    from itsdangerous import BadSignature, SignatureExpired
-
-    try:
-        data = _challenges(settings).loads(challenge, max_age=CHALLENGE_TTL)
-    except SignatureExpired:
-        raise ServiceError("expired", "the sign-in took too long; enter your password again", 401) from None
-    except BadSignature:
-        raise ServiceError("bad_challenge", "sign in again", 401) from None
-    user = await db.get(AppUser, int(data["u"]))
+async def complete_two_factor(db: AsyncSession, box, guard: SignInGuard, challenge: str, code: str) -> AppUser:  # noqa: ANN001
+    row = await db.scalar(select(AuthToken).where(AuthToken.token_hash == _hash(challenge),
+                                                  AuthToken.purpose == CHALLENGE))
+    if row is None or row.used_at is not None:
+        raise ServiceError("bad_challenge", "sign in again", 401)
+    if aware(row.expires_at) <= utcnow():
+        raise ServiceError("expired", "the sign-in took too long; enter your password again", 401)
+    user = await db.get(AppUser, row.user_id)
     if user is None or user.status != UserStatus.ACTIVE or user.totp_enabled_at is None:
         raise ServiceError("bad_challenge", "sign in again", 401)
-    if user.locked_until and aware(user.locked_until) > utcnow():
-        raise ServiceError("locked", "too many failed sign-ins; try again in 15 minutes", 429)
+    await guard.check(user.id)
     if not await check_second_factor(db, box, user, code):
-        user.failed_logins += 1
-        if user.failed_logins >= MAX_FAILED:
-            user.locked_until, user.failed_logins = utcnow() + LOCKOUT, 0
-        await db.commit()
-        raise ServiceError("bad_code", "that code is not right", 401)
+        tries, window = f"2fa-tries:{row.token_hash}", int(CHALLENGE_TTL.total_seconds())
+        await guard.limiter.hit(tries, CHALLENGE_TRIES, window)
+        spent = await guard.limiter.blocked(tries, CHALLENGE_TRIES, window)
+        if spent:
+            row.used_at = utcnow()
+        await guard.failed(db, user)  # commits
+        raise ServiceError("bad_code", "that code is not right" + ("; sign in again" if spent else ""), 401)
+    # Spend the challenge only if no other request did first: two codes sent at once give one session.
+    claimed = await db.execute(update(AuthToken).where(AuthToken.id == row.id, AuthToken.used_at.is_(None))
+                               .values(used_at=utcnow()))
+    if claimed.rowcount != 1:
+        raise ServiceError("bad_challenge", "sign in again", 401)
     user.failed_logins, user.locked_until, user.last_login_at, user.retention_warned_at = 0, None, utcnow(), None
     return user
 
