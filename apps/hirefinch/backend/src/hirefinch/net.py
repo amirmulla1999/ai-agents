@@ -93,7 +93,9 @@ class SafeFetcher:
             raise BlockedURL(f"only https URLs may be fetched: {url}")
         host = (parts.hostname or "").lower()
         if not host or not self.host_allowed(host):
-            raise BlockedURL(f"host {host or '?'} is not on the allowlist")
+            error = BlockedURL(f"host {host or '?'} is not on the allowlist")
+            error.host = host  # lets a caller that may widen its allowlist (company discovery) do so knowingly
+            raise error
         try:
             addresses = await self.resolver(host)
         except OSError as exc:

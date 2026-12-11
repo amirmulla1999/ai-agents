@@ -106,19 +106,100 @@ function Section({ kind, view, openIfMissing = false }: { kind: IntegrationKind;
 }
 
 type FoundBoard = { kind: string; token: string; company: string; jobs: number; india_jobs: number | null; added: boolean };
+// What the company's own website showed when no board was found by name (see services/company_finder.py).
+type FinderHint =
+  | { type: "career_page"; url: string; jobs: number; added?: boolean }
+  | { type: "unsupported"; system: string; url: string }
+  | { type: "blocked"; url: string }
+  | { type: "linkedin"; url: string };
+type FinderResult = { results: FoundBoard[]; hints?: FinderHint[]; site?: string | null };
+
+function ExternalLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="font-medium text-indigo-700 underline underline-offset-2 hover:text-indigo-800">
+      {children}
+    </a>
+  );
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+function FinderHints({ hints, onAddPage, adding, addedPages }: { hints: FinderHint[]; onAddPage: (url: string) => void; adding: string | null; addedPages: string[] }) {
+  return (
+    <div className="mt-3 space-y-2">
+      {hints.map((h) => {
+        if (h.type === "career_page") {
+          const done = h.added || addedPages.includes(h.url);
+          return (
+            <div key={h.url} className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3">
+              <span className="min-w-0 flex-1">
+                <span className="font-medium">{hostOf(h.url)} career page</span>
+                <span className="block text-xs text-slate-500">
+                  {h.jobs} {h.jobs === 1 ? "job" : "jobs"} published on the page itself · checked with every search
+                </span>
+              </span>
+              {done ? (
+                <Badge tone="green">following</Badge>
+              ) : (
+                <Button busy={adding === h.url} onClick={() => onAddPage(h.url)}>
+                  <Plus className="size-4" aria-hidden /> Add
+                </Button>
+              )}
+            </div>
+          );
+        }
+        if (h.type === "unsupported") {
+          return (
+            <Alert key={h.url} tone="warning">
+              This company lists its jobs on <strong>{h.system}</strong>, which HireFinch cannot read yet. Open its{" "}
+              <ExternalLink href={h.url}>careers site</ExternalLink>, and use Import job on Job Discovery for the roles you like, or set up job
+              alerts for this company on LinkedIn or Naukri and connect your mailbox below.
+            </Alert>
+          );
+        }
+        if (h.type === "blocked") {
+          return (
+            <Alert key={h.url} tone="info">
+              <ExternalLink href={h.url}>{hostOf(h.url)}</ExternalLink> turns away automated visits, so its careers page could not be checked. Open it
+              yourself and paste a job link here or use Import job, or follow the company with LinkedIn or Naukri job alerts.
+            </Alert>
+          );
+        }
+        return (
+          <Alert key={h.url} tone="info">
+            No job board found on the company&apos;s website; it points to its <ExternalLink href={h.url}>LinkedIn page</ExternalLink>. Create a LinkedIn
+            job alert for this company and connect your mailbox under Job alerts, and its new roles arrive here.
+          </Alert>
+        );
+      })}
+    </div>
+  );
+}
 const BOARD_NAME: Record<string, string> = { greenhouse: "Greenhouse", lever: "Lever", ashby: "Ashby", smartrecruiters: "SmartRecruiters" };
 
 // Follow any company that publishes its openings on Greenhouse, Lever, Ashby or SmartRecruiters.
 export function FindCompany() {
   const [q, setQ] = useState("");
   const [added, setAdded] = useState<string[]>([]);
-  const search = useAction((text: string) => api<{ results: FoundBoard[] }>(`/sources/find-company?q=${encodeURIComponent(text)}`));
+  const [addedPages, setAddedPages] = useState<string[]>([]);
+  const search = useAction((text: string) => api<FinderResult>(`/sources/find-company?q=${encodeURIComponent(text)}`));
+  const addPage = useAction(
+    (url: string) => api(`/sources/career_page/pages`, { method: "POST", body: { url } }).then(() => url),
+    (url) => setAddedPages((list) => [...list, url]),
+  );
   const add = useAction(
     (b: FoundBoard) =>
       api(`/sources/${b.kind}/boards`, { method: "POST", body: { token: b.token, company: b.company } }).then(() => `${b.kind}:${b.token}`),
     (id) => setAdded((list) => [...list, id]),
   );
   const results = search.data?.results;
+  const hints = search.data?.hints ?? [];
   return (
     <Card title="Find a company">
       <form
@@ -135,14 +216,19 @@ export function FindCompany() {
         </Button>
       </form>
       <p className="mt-2 text-xs text-slate-500">
-        Checks Greenhouse, Lever, Ashby and SmartRecruiters, where many companies publish their openings. Once added, its new jobs
-        arrive with every search.
+        Checks Greenhouse, Lever, Ashby and SmartRecruiters, then the company&apos;s own careers page. Once added, its new jobs arrive with
+        every search.
       </p>
-      {results && results.length === 0 && (
+      {search.isPending && <p className="mt-2 text-xs text-slate-500">Checking job boards and the company&apos;s website; this can take up to half a minute…</p>}
+      {results && results.length === 0 && hints.length > 0 && (
+        <FinderHints hints={hints} onAddPage={(url) => addPage.mutate(url)} adding={addPage.isPending ? (addPage.variables ?? null) : null} addedPages={addedPages} />
+      )}
+      {results && results.length === 0 && hints.length === 0 && (
         <div className="mt-3">
           <Alert tone="info">
-            No job board found for “{search.variables}”. Try the exact company name, or paste a job link from its careers page. Companies
-            on other systems: use Import job on Job Discovery, or your LinkedIn and Naukri alerts.
+            No job board found for “{search.variables}”, and its website could not be checked. Try the exact company name or its web
+            address (like acme.com), or paste a link from its careers page. Otherwise use Import job on Job Discovery, or LinkedIn and
+            Naukri job alerts for this company.
           </Alert>
         </div>
       )}
@@ -171,7 +257,7 @@ export function FindCompany() {
           })}
         </ul>
       )}
-      <ErrorText error={search.error || add.error} />
+      <ErrorText error={search.error || add.error || addPage.error} />
     </Card>
   );
 }

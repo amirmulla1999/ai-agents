@@ -56,4 +56,39 @@ describe("IntegrationsPage", () => {
     expect(await screen.findByText("following")).toBeInTheDocument();
     expect(calls.find((c) => c.method === "POST")!.body).toEqual({ token: "acme", company: "Acme" });
   });
+  it("explains what the company's website showed when no board is found, and follows a career page", async () => {
+    const calls = mockFetch(({ method, path }) => {
+      if (method === "GET" && path === "/integrations") return { json: DATA };
+      if (method === "GET" && path.startsWith("/sources/find-company?q=Jp")) {
+        return {
+          json: {
+            results: [],
+            site: "https://jpmorgan.com",
+            hints: [{ type: "unsupported", system: "Oracle Cloud HCM", url: "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001" }],
+          },
+        };
+      }
+      if (method === "GET" && path.startsWith("/sources/find-company?q=Globex")) {
+        return { json: { results: [], site: "https://globex.in", hints: [{ type: "career_page", url: "https://globex.in/careers", jobs: 3, added: false }] } };
+      }
+      if (method === "POST" && path === "/sources/career_page/pages") return { json: [] };
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<IntegrationsPage />);
+
+    const box = await screen.findByLabelText("Company name or careers link");
+    await user.type(box, "Jp morgan");
+    await user.click(screen.getByRole("button", { name: /find/i }));
+    expect(await screen.findByText("Oracle Cloud HCM")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "careers site" })).toHaveAttribute("href", "https://jpmc.fa.oraclecloud.com/hcmUI/CandidateExperience/en/sites/CX_1001");
+    expect(screen.queryByText(/No job board found for/)).not.toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, "Globex");
+    await user.click(screen.getByRole("button", { name: /find/i }));
+    expect(await screen.findByText(/3 jobs published on the page itself/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add" }));
+    expect(await screen.findByText("following")).toBeInTheDocument();
+    expect(calls.find((c) => c.method === "POST")!.body).toEqual({ url: "https://globex.in/careers" });
+  });
 });

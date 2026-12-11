@@ -183,12 +183,40 @@ async def find_company(q: Annotated[str, StringConstraints(strip_whitespace=True
     """Which job boards (Greenhouse, Lever, Ashby, SmartRecruiters) a company has, and whether you follow it."""
     if not await request.app.state.runtime.limiter.hit(f"find-company:{rt.user_id}", 30, 3600):
         raise ServiceError("rate_limited", "too many company searches this hour; try again later", 429)
-    results = await company_finder.find(rt.fetcher, q)
+    found = await company_finder.search(rt.fetcher, q)
     rows = {s.key: s for s in (await db.scalars(select(JobSource).where(JobSource.user_id == rt.user_id))).all()}
-    for r in results:
+    for r in found["results"]:
         boards = ((rows[r["kind"]].config or {}).get("boards") or []) if r["kind"] in rows else []
         r["added"] = any(str(b.get("token", "")).lower() == r["token"].lower() for b in boards)
-    return {"results": results}
+    pages = ((rows["career_page"].config or {}).get("pages") or []) if "career_page" in rows else []
+    for h in found["hints"]:
+        if h["type"] == "career_page":
+            h["added"] = h["url"] in pages
+    return found
+
+
+class PageBody(BaseModel):
+    url: Annotated[str, StringConstraints(strip_whitespace=True, min_length=10, max_length=500)]
+
+
+@router.post("/sources/career_page/pages")
+async def add_career_page(body: PageBody, db: DB, rt: URT) -> list[dict]:
+    """Watch one more company career page (schema.org JobPosting data) and switch the source on."""
+    await ensure_sources(db, rt.user_id, mock=rt.settings.mock_enabled)
+    row = await db.scalar(select(JobSource).where(JobSource.user_id == rt.user_id, JobSource.key == "career_page"))
+    assert row is not None
+    config = dict(row.config or {})
+    pages = [str(p) for p in config.get("pages") or []]
+    if body.url not in pages:
+        pages.append(body.url)
+    config = validate_source_config("career_page", {**config, "pages": pages})
+    if len(config["pages"]) > 50:
+        raise ServiceError("limit", "at most 50 career pages", 422)
+    row.config, row.enabled = config, True
+    await record(db, rt.user_id, "source.page_added", f"career page added: {body.url[:200]}", actor="user",
+                       entity=("job_source", row.id))
+    await db.commit()
+    return await _sources(db, rt.user_id, rt.settings.mock_enabled)
 
 
 class BoardBody(BaseModel):
