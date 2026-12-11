@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "../api/client";
 import type { IntegrationKind, IntegrationView, Integrations, Source, TestResult } from "../api/types";
 import { AdzunaForm, EmailForm, ImapForm, JoobleForm,
@@ -35,7 +36,20 @@ const SOURCE_EXAMPLES: Record<string, string> = {
   job_alerts: '{"sites": ["linkedin", "naukri", "indeed", "hirist"], "folder": "INBOX"}',
 };
 
+// Where Google's consent screen sends the browser back to (api/gmail.py).
+const GMAIL_RESULT: Record<string, string> = {
+  connected: "Gmail is connected. HireFinch can now read your job-alert emails (read-only). Turn on the Job alerts source below.",
+  cancelled: "Gmail was not connected: the Google consent screen was closed or declined.",
+  denied: "Gmail was not connected: permission to read email was not given. Allow it on the Google screen, or use IMAP with an app password.",
+  expired: "The Gmail sign-in took too long. Click Connect Gmail again.",
+  state: "The Gmail sign-in did not match this session. Click Connect Gmail again.",
+  unavailable: "Google sign-in is not set up on this server. Use IMAP with an app password.",
+  failed: "Google could not be reached. Try again in a minute.",
+};
+
 export function IntegrationsPage() {
+  const [params, setParams] = useSearchParams();
+  const gmail = params.get("gmail");
   const query = useQuery({ queryKey: ["integrations"], queryFn: () => api<Integrations>("/integrations") });
   if (query.isLoading) return <Loading />;
   if (query.error) return <ErrorText error={query.error} />;
@@ -49,13 +63,21 @@ export function IntegrationsPage() {
       />
       <div className="space-y-4">
         {!d.notification_email_set && <Alert tone="info">Set a notification email in Profile to receive notifications.</Alert>}
+        {gmail && (
+          <Alert tone={gmail === "connected" ? "success" : "error"}>
+            {GMAIL_RESULT[gmail] ?? "Gmail could not be connected. Try again."}{" "}
+            <button type="button" className="underline underline-offset-2" onClick={() => setParams({}, { replace: true })}>
+              Dismiss
+            </button>
+          </Alert>
+        )}
         <SectionTitle>Essentials</SectionTitle>
         {(["email", "llm"] as const).map((k) => (
           <Section key={k} kind={k} view={d.integrations[k] ?? EMPTY_VIEW(k)} openIfMissing />
         ))}
         <SectionTitle>More jobs and tools (optional)</SectionTitle>
         {(["imap", "adzuna", "jooble", "websearch"] as const).map((k) => (
-          <Section key={k} kind={k} view={d.integrations[k] ?? EMPTY_VIEW(k)} />
+          <Section key={k} kind={k} view={d.integrations[k] ?? EMPTY_VIEW(k)} gmailAvailable={k === "imap" && !!d.gmail_oauth_available} openIfMissing={k === "imap" && !!gmail} />
         ))}
 
         <SectionTitle>Where jobs come from</SectionTitle>
@@ -96,11 +118,11 @@ function SectionTitle({ children }: { children: string }) {
 
 // One connection as a collapsible card: closed it shows what it is for and whether it is connected.
 // Essentials start open while they are not set up, so a new user lands on what to do first.
-function Section({ kind, view, openIfMissing = false }: { kind: IntegrationKind; view: IntegrationView; openIfMissing?: boolean }) {
+function Section({ kind, view, openIfMissing = false, gmailAvailable = false }: { kind: IntegrationKind; view: IntegrationView; openIfMissing?: boolean; gmailAvailable?: boolean }) {
   // The card title already carries the configured / not set up badge.
   return (
     <Collapsible defaultOpen={openIfMissing && !view.configured} summary={PURPOSE[kind]}>
-      <Connection kind={kind} view={view} />
+      <Connection kind={kind} view={view} gmailAvailable={gmailAvailable} />
     </Collapsible>
   );
 }
@@ -336,7 +358,7 @@ function SourceRow({ source }: { source: Source }) {
   );
 }
 
-function Connection({ kind, view }: { kind: IntegrationKind; view: IntegrationView }) {
+function Connection({ kind, view, gmailAvailable }: { kind: IntegrationKind; view: IntegrationView; gmailAvailable: boolean }) {
   const [saved, setSaved] = useState(false);
   const save = useAction(
     ({ config, secrets }: { config: Record<string, unknown>; secrets: Record<string, string> }) =>
@@ -375,7 +397,7 @@ function Connection({ kind, view }: { kind: IntegrationKind; view: IntegrationVi
     );
   }
   if (kind === "llm") return <LlmForm key={key} view={view} actions={actions} />;
-  if (kind === "imap") return <ImapForm key={key} view={view} actions={actions} />;
+  if (kind === "imap") return <ImapForm key={key} view={view} actions={actions} gmailAvailable={gmailAvailable} />;
   if (kind === "jooble") return <JoobleForm key={key} view={view} actions={actions} />;
   if (kind === "websearch") return <WebSearchForm key={key} view={view} actions={actions} />;
   return <AdzunaForm key={key} view={view} actions={actions} />;

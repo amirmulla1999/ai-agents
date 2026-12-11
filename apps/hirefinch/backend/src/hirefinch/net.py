@@ -187,10 +187,17 @@ class SafeFetcher:
 
     async def post_json(self, url: str, body: dict) -> httpx.Response:
         """POST JSON to an allow-listed API (no redirects followed), with the same checks as GET."""
+        return await self._post(url, json=body)
+
+    async def post_form(self, url: str, data: dict[str, str]) -> httpx.Response:
+        """POST a form (OAuth token endpoints) to an allow-listed API, with the same checks as GET."""
+        return await self._post(url, data=data)
+
+    async def _post(self, url: str, *, json: dict | None = None, data: dict[str, str] | None = None) -> httpx.Response:
         host = await self.check_url(url)
         await self._pace(host)
         try:
-            response = await self.client.post(url, json=body, follow_redirects=False,
+            response = await self.client.post(url, json=json, data=data, follow_redirects=False,
                                               headers={"User-Agent": self.user_agent, "Accept": "application/json"})
         except httpx.TimeoutException as exc:
             raise FetchError(f"timed out calling {host}", retryable=True) from exc

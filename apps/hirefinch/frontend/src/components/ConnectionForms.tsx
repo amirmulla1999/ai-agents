@@ -5,7 +5,7 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { IntegrationView, TestResult } from "../api/types";
-import { Alert, Badge, Button, Card, Checkbox, ErrorText, Field, NumberInput, Select, TextInput, formatDate } from "./ui";
+import { Alert, Badge, Button, Card, Checkbox, ErrorText, Field, NumberInput, Select, TextInput, formatDate, useAction } from "./ui";
 
 type Config = Record<string, unknown>;
 type Secrets = Record<string, string>;
@@ -456,7 +456,62 @@ export function AdzunaForm({ view, actions }: { view: IntegrationView; actions: 
   );
 }
 
-export function ImapForm({ view, actions }: { view: IntegrationView; actions: ConnectionActions }) {
+const GOOGLE_CONSENT = "https://accounts.google.com/";
+
+/** Job alerts through Google sign-in (Gmail API, read-only), instead of an app password. */
+function GmailConnect({ view, available }: { view: IntegrationView; available: boolean }) {
+  const start = useAction(() => api<{ url: string }>("/integrations/gmail/start", { method: "POST" }), ({ url }) => {
+    if (url.startsWith(GOOGLE_CONSENT)) window.location.assign(url);
+  });
+  const disconnect = useAction(() => api("/integrations/gmail/disconnect", { method: "POST" }));
+  const connected = view.config.provider === "gmail_oauth";
+  if (!connected && !available) return null;
+  return (
+    <div className="mb-4 rounded-xl border border-slate-200 p-3">
+      {connected ? (
+        <p className="text-sm text-slate-700">
+          <Badge tone="green">Gmail connected</Badge> <strong>{str(view.config.email)}</strong>, with Google sign-in. HireFinch has
+          read-only access and opens only job-alert emails from the last few days.
+        </p>
+      ) : (
+        <p className="text-sm text-slate-700">
+          <strong>Using Gmail?</strong> Connect it with Google sign-in: no app password needed. HireFinch asks only for read-only
+          access and opens only job-alert emails.
+        </p>
+      )}
+      <div className="mt-2 flex flex-wrap gap-2">
+        <Button variant={connected ? "secondary" : "primary"} busy={start.isPending} onClick={() => start.mutate()}>
+          {connected ? "Reconnect Gmail" : "Connect Gmail"}
+        </Button>
+        {connected && (
+          <Button busy={disconnect.isPending} onClick={() => disconnect.mutate()}>
+            Disconnect
+          </Button>
+        )}
+      </div>
+      <p className="mt-2 text-xs text-slate-500">
+        Google lists reading email as a restricted permission, so its screen may warn that the app is unverified unless your
+        administrator has completed Google&apos;s review. You can remove access any time at myaccount.google.com/permissions.
+      </p>
+      <ErrorText error={start.error || disconnect.error} />
+    </div>
+  );
+}
+
+export function ImapForm({ view, actions, gmailAvailable = false }: { view: IntegrationView; actions: ConnectionActions; gmailAvailable?: boolean }) {
+  const c = view.config;
+  if (c.provider === "gmail_oauth") {
+    return (
+      <Card title={<span className="flex flex-wrap items-center gap-2">Job-alert mailbox (LinkedIn, Naukri, Indeed, Hirist) <StatusBadges view={view} /></span>}>
+        <GmailConnect view={view} available={gmailAvailable} />
+        <p className="text-sm text-slate-600">To use another mailbox over IMAP instead, disconnect Gmail first.</p>
+      </Card>
+    );
+  }
+  return <ImapFields view={view} actions={actions} gmailAvailable={gmailAvailable} />;
+}
+
+function ImapFields({ view, actions, gmailAvailable }: { view: IntegrationView; actions: ConnectionActions; gmailAvailable: boolean }) {
   const c = view.config;
   const [host, setHost] = useState(str(c.host) || "imap.gmail.com");
   const [username, setUsername] = useState(str(c.username));
@@ -469,6 +524,7 @@ export function ImapForm({ view, actions }: { view: IntegrationView; actions: Co
         days, <strong>read-only</strong>: nothing is marked read, moved or deleted, and other mail is never opened. Create alerts on the
         sites, connect the mailbox here, then enable the job-alerts source below.
       </p>
+      <GmailConnect view={view} available={gmailAvailable} />
       <SetupGuide
         open={!view.configured}
         title="How to set this up with Gmail"

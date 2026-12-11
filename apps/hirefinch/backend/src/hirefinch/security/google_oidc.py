@@ -107,3 +107,34 @@ async def exchange(http: httpx.AsyncClient, *, code: str, client_id: str, client
     if not token:
         raise GoogleAuthError("Google returned no identity token")
     return await verify_id_token(http, token, client_id=client_id, nonce=nonce)
+
+
+# ---------------------------------------------------------------- Gmail read access (job alerts)
+
+
+def start_gmail(client_id: str, redirect_uri: str, scope: str, login_hint: str | None = None) -> tuple[str, dict[str, str]]:
+    """Consent for one extra scope with offline access (a refresh token), authorization code + PKCE."""
+    state, verifier = secrets.token_urlsafe(24), secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip("=")
+    params = {"client_id": client_id, "redirect_uri": redirect_uri, "response_type": "code", "scope": scope,
+              "state": state, "access_type": "offline", "prompt": "consent", "include_granted_scopes": "false",
+              "code_challenge": challenge, "code_challenge_method": "S256"}
+    if login_hint:
+        params["login_hint"] = login_hint
+    return f"{AUTH_URL}?{urlencode(params)}", {"state": state, "verifier": verifier}
+
+
+async def exchange_offline(http_post, *, code: str, client_id: str, client_secret: str, redirect_uri: str,  # noqa: ANN001
+                           verifier: str, scope: str) -> str:
+    """Trade the code for a refresh token; ``http_post(url, data)`` returns an httpx.Response."""
+    response = await http_post(TOKEN_URL, {"code": code, "client_id": client_id, "client_secret": client_secret,
+                                           "redirect_uri": redirect_uri, "grant_type": "authorization_code",
+                                           "code_verifier": verifier})
+    if response.status_code != 200:
+        raise GoogleAuthError("Google did not accept the authorisation; try again")
+    body = response.json()
+    if scope not in str(body.get("scope", "")).split():
+        raise GoogleAuthError("permission to read email was not granted")
+    if not body.get("refresh_token"):
+        raise GoogleAuthError("Google returned no refresh token; remove HireFinch under myaccount.google.com/permissions and connect again")
+    return str(body["refresh_token"])

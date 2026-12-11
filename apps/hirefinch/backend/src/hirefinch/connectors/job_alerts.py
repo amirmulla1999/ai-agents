@@ -4,7 +4,8 @@ Those sites offer no job-search API to individuals and forbid scraping. Their jo
 you already receive, so reading them is how their listings reach the agent:
 
 * IMAP over TLS (port 993) with the user's own credentials, mailbox opened **read-only**
-  (messages are fetched with BODY.PEEK: nothing is marked read, moved or deleted)
+  (messages are fetched with BODY.PEEK: nothing is marked read, moved or deleted), or
+* the Gmail API with Google sign-in, scope ``gmail.readonly`` only (see ``gmail_reader``)
 * only messages from the alert senders, received within the recency window
 * each job keeps its link to the original site; the description is only the alert's snippet, so
   matching confidence is lower: open the posting (or paste its text with Import) for a full score
@@ -25,6 +26,8 @@ from html.parser import HTMLParser
 
 from ..domain import RawJob
 from ..security.hosts import UnsafeHost, ensure_public_host
+from ..net import FetchError
+from . import gmail_reader
 from .base import Connector, ConnectorAuthError, ConnectorError, FetchResult, SourceContext
 
 MAX_MESSAGES = 300
@@ -160,6 +163,16 @@ def _html_of(message: email.message.Message) -> str:
     return ""
 
 
+def _parse_message(raw: bytes) -> tuple[str, date, str]:
+    message = email.message_from_bytes(raw)
+    sender = str(make_header(decode_header(message.get("From", ""))))
+    try:
+        received = parsedate_to_datetime(message.get("Date")).date()
+    except (TypeError, ValueError):
+        received = date.today()
+    return sender, received, _html_of(message)
+
+
 def _read_mailbox(host: str, port: int, username: str, password: str, folder: str, since: date,
                   senders: list[str]) -> tuple[list[tuple[str, date, str]], list[str]]:
     warnings: list[str] = []
@@ -190,13 +203,7 @@ def _read_mailbox(host: str, port: int, username: str, password: str, folder: st
             if len(raw) > MAX_MESSAGE_BYTES:
                 warnings.append("skipped an oversized alert email")
                 continue
-            message = email.message_from_bytes(raw)
-            sender = str(make_header(decode_header(message.get("From", ""))))
-            try:
-                received = parsedate_to_datetime(message.get("Date")).date()
-            except (TypeError, ValueError):
-                received = date.today()
-            out.append((sender, received, _html_of(message)))
+            out.append(_parse_message(raw))
     finally:
         try:
             client.logout()
@@ -210,12 +217,20 @@ class JobAlertsConnector(Connector):
 
     def configured(self, ctx: SourceContext) -> str | None:
         c = ctx.credentials
+        if c.get("provider") == "gmail_oauth":
+            if not c.get("refresh_token"):
+                return "connect Gmail again in Integrations"
+            if not (c.get("oauth_client_id") and c.get("oauth_client_secret")):
+                return "Google sign-in is no longer set up on this server; ask the administrator, or use IMAP"
+            return None
         return None if c.get("host") and c.get("username") and c.get("password") else "connect your mailbox (IMAP) in Integrations"
 
     async def fetch(self, ctx: SourceContext) -> FetchResult:
         if reason := self.configured(ctx):
             raise ConnectorAuthError(f"job alerts: {reason}")
         c = ctx.credentials
+        if c.get("provider") == "gmail_oauth":
+            return await self._fetch_gmail(ctx)
         host, port = str(c["host"]).strip().lower(), int(c.get("port") or 993)
         if port != 993:
             raise ConnectorError("job alerts: only IMAP over TLS on port 993 is supported", retryable=False)
@@ -228,9 +243,31 @@ class JobAlertsConnector(Connector):
         since = date.today() - timedelta(days=int(ctx.preferences.max_posting_age_days or 3))
         messages, warnings = await asyncio.to_thread(_read_mailbox, host, port, str(c["username"]), str(c["password"]),
                                                      str(c.get("folder") or "INBOX"), since, senders)
-        result = FetchResult(warnings=warnings)
-        for sender, received, html in messages:
-            result.jobs.extend(parse_alert(html, sender, received))
-        if not messages:
-            result.warnings.append("no job-alert emails in the window; create alerts on LinkedIn, Naukri, Indeed or Hirist")
-        return result
+        return _result(messages, warnings)
+
+    async def _fetch_gmail(self, ctx: SourceContext) -> FetchResult:
+        c = ctx.credentials
+        sites = [s for s in SITES if s.key in (ctx.config.get("sites") or [s.key for s in SITES])]
+        senders = [d for s in sites for d in s.senders]
+        since = date.today() - timedelta(days=int(ctx.preferences.max_posting_age_days or 3))
+        fetcher = gmail_reader.api_fetcher(ctx.fetcher)
+        try:
+            token = await gmail_reader.access_token(fetcher, client_id=str(c["oauth_client_id"]),
+                                                    client_secret=str(c["oauth_client_secret"]),
+                                                    refresh_token=str(c["refresh_token"]))
+            raws, warnings = await gmail_reader.alert_messages(fetcher, token, senders, since, limit=MAX_MESSAGES,
+                                                               max_bytes=MAX_MESSAGE_BYTES)
+        except gmail_reader.GmailAuthError as exc:
+            raise ConnectorAuthError(f"job alerts: {exc}") from exc
+        except FetchError as exc:
+            raise ConnectorError(f"job alerts: {exc}", retryable=exc.retryable) from exc
+        return _result([_parse_message(raw) for raw in raws], warnings)
+
+
+def _result(messages: list[tuple[str, date, str]], warnings: list[str]) -> FetchResult:
+    result = FetchResult(warnings=warnings)
+    for sender, received, html in messages:
+        result.jobs.extend(parse_alert(html, sender, received))
+    if not messages:
+        result.warnings.append("no job-alert emails in the window; create alerts on LinkedIn, Naukri, Indeed or Hirist")
+    return result

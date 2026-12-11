@@ -146,7 +146,8 @@ async def get_settings(db: DB, rt: RT, _: SuperAdmin) -> dict:
         "system_email": integ.public_view(await integ.platform_get(db, "system_email"), "system_email", rt.box),
         "retention": await integ.platform_config(db, "retention"),
         "google_oauth": {**integ.public_view(await integ.platform_get(db, "google_oauth"), "google_oauth", rt.box),
-                         "redirect_uri": f"{rt.settings.public_url.rstrip('/')}/api/auth/google/callback"},
+                         "redirect_uri": f"{rt.settings.public_url.rstrip('/')}/api/auth/google/callback",
+                         "gmail_redirect_uri": f"{rt.settings.public_url.rstrip('/')}/api/integrations/gmail/callback"},
     }
 
 

@@ -607,6 +607,7 @@ export interface Integrations {
   integrations: Record<"email" | "llm", IntegrationView> & Partial<Record<IntegrationKind, IntegrationView>>;
   sources: Source[];
   notification_email_set: boolean;
+  gmail_oauth_available?: boolean; // "Connect Gmail" for job alerts (the server has Google sign-in set up)
   unsupported: { key: string; name: string; reason: string }[];
 }
 
@@ -676,7 +677,7 @@ export interface AdminSettings {
   limits: PlatformLimits;
   system_email: IntegrationView;
   retention?: RetentionSettings;
-  google_oauth?: IntegrationView & { redirect_uri: string };
+  google_oauth?: IntegrationView & { redirect_uri: string; gmail_redirect_uri?: string };
 }
 
 export interface AdminAuditEvent extends AuditEvent {

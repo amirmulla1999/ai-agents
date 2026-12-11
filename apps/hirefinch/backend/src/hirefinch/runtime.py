@@ -79,6 +79,10 @@ class Runtime:
             row = await integrations.get_row(db, user_id, integration_kind)
             if row is not None:
                 credentials[source_kind] = {**row.config, **self.box.open(row.secret)}
+        alerts = credentials.get("job_alerts")
+        if alerts and alerts.get("provider") == "gmail_oauth" and (client := await integrations.google_client(db, self.box)):
+            # A refresh token only works with the OAuth client that issued it: the platform's.
+            alerts["oauth_client_id"], alerts["oauth_client_secret"] = client
         return UserRuntime(user_id, self.settings, self.sessionmaker, self.http, self.fetcher, sender, routes, llm,
                            llm_error, llm_verified=user_id in self._verified, credentials=credentials)
 

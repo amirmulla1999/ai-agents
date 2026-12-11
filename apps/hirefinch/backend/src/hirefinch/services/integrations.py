@@ -81,6 +81,7 @@ class WebSearchConfig(BaseModel):
 
 
 class ImapConfig(BaseModel):
+    provider: Literal["imap"] = "imap"
     host: str = Field(min_length=3, max_length=253)  # e.g. imap.gmail.com
     port: int = 993
     username: str = Field(min_length=3, max_length=320)
@@ -95,6 +96,7 @@ SECRET_FIELDS = {
     "adzuna": ("app_key",),
     "jooble": ("api_key",),
     "imap": ("password",),
+    "gmail_alerts": ("refresh_token",),  # job alerts read with Google sign-in (connectors/gmail_reader.py)
     "websearch": ("api_key",),
     "system_email": ("password",),
     "google_oauth": ("client_secret",),
@@ -105,6 +107,8 @@ SOURCE_CREDENTIALS = {"adzuna": "adzuna", "jooble": "jooble", "job_alerts": "ima
 
 
 def _secret_kind(kind: str, config: dict[str, Any]) -> str:
+    if kind == "imap" and config.get("provider") == "gmail_oauth":
+        return "gmail_alerts"
     return config.get("provider", "smtp") if kind in ("email",) else kind
 
 
@@ -136,6 +140,8 @@ def validate_config(kind: str, config: dict[str, Any], settings: Settings) -> di
         elif kind == "websearch":
             model = WebSearchConfig.model_validate(config)
         elif kind == "imap":
+            if config.get("provider") == "gmail_oauth":
+                raise ServiceError("invalid_config", "connect Gmail with the Connect Gmail button", 422)
             model = ImapConfig.model_validate(config)
             if model.port != 993:
                 raise ServiceError("invalid_config", "only IMAP over TLS on port 993 is supported", 422)
@@ -198,6 +204,31 @@ async def save(db: AsyncSession, settings: Settings, box: SecretBox, user_id: in
     await record(db, user_id, "integration.saved", f"{kind} settings saved", actor="user",
                  details={"provider": clean.get("provider"), "secrets_updated": [f for f in allowed if secrets.get(f)]})
     return row
+
+
+async def save_gmail_alerts(db: AsyncSession, box: SecretBox, user_id: int, email: str, refresh_token: str) -> UserIntegration:
+    """Store the job-alert mailbox connected through Google sign-in (replaces an IMAP mailbox)."""
+    row = await get_row(db, user_id, "imap")
+    if row is None:
+        row = UserIntegration(user_id=user_id, kind="imap")
+        db.add(row)
+    row.config = {"provider": "gmail_oauth", "email": email[:320]}
+    row.secret, row.verified_at = box.seal({"refresh_token": refresh_token}), utcnow()
+    await record(db, user_id, "integration.saved", "Gmail connected for job alerts (read-only)", actor="user",
+                 details={"provider": "gmail_oauth"})
+    return row
+
+
+async def google_client(db: AsyncSession, box: SecretBox) -> tuple[str, str] | None:
+    """The platform's Google OAuth client (Admin → Google sign-in), or None when it is not set up."""
+    row = await platform_get(db, "google_oauth")
+    if row is None or not row.config.get("client_id") or not row.secret:
+        return None
+    try:
+        secret = box.open(row.secret).get("client_secret")
+    except SecretError:
+        return None
+    return (row.config["client_id"], secret) if secret else None
 
 
 async def delete(db: AsyncSession, user_id: int, kind: str) -> None:

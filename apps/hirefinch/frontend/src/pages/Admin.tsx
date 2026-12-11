@@ -316,7 +316,7 @@ function SystemEmail({ view }: { view: IntegrationView }) {
   );
 }
 
-function GoogleSignIn({ view }: { view: IntegrationView & { redirect_uri: string } }) {
+function GoogleSignIn({ view }: { view: IntegrationView & { redirect_uri: string; gmail_redirect_uri?: string } }) {
   const [clientId, setClientId] = useState(String(view.config.client_id ?? ""));
   const [secret, setSecret] = useState("");
   const save = useAction(() =>
@@ -334,6 +334,14 @@ function GoogleSignIn({ view }: { view: IntegrationView & { redirect_uri: string
         <Field label="Authorized redirect URI (copy into Google)">
           <TextInput value={view.redirect_uri} readOnly onFocus={(e) => e.currentTarget.select()} />
         </Field>
+        {view.gmail_redirect_uri && (
+          <Field
+            label="Second redirect URI, for Connect Gmail (job alerts)"
+            hint="Optional. Lets users connect Gmail read-only for job alerts. Also enable the Gmail API and add the gmail.readonly scope on the consent screen. Google treats it as a restricted scope: fine in Testing mode for your own test users; a public app needs Google's verification."
+          >
+            <TextInput value={view.gmail_redirect_uri} readOnly onFocus={(e) => e.currentTarget.select()} />
+          </Field>
+        )}
         <Field label="Client ID" hint="Ends with .apps.googleusercontent.com">
           <TextInput value={clientId} onChange={(e) => setClientId(e.target.value)} />
         </Field>

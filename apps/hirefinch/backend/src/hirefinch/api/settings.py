@@ -279,6 +279,7 @@ async def integrations(db: DB, rt: URT, app_rt: RT) -> dict:
     profile = await store.get_profile(db, rt.user_id)
     return {"integrations": views, "sources": await _sources(db, rt.user_id, rt.settings.mock_enabled),
             "notification_email_set": profile.notification_email is not None,
+            "gmail_oauth_available": await integ.google_client(db, app_rt.box) is not None,
             "unsupported": [{"key": s.key, "name": s.name, "reason": s.description} for s in CATALOG
                             if s.support in (Support.UNSUPPORTED, Support.MANUAL)]}
 
