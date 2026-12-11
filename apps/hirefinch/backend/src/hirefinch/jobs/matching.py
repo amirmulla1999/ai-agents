@@ -12,6 +12,7 @@ import re
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from .. import geo
 from ..candidate import CandidateProfile
 from ..domain import ParsedJob, Preferences
 from ..skills import ROLE_FAMILIES, category_of, extract_skills
@@ -140,10 +141,10 @@ def _location_ok(location: str | None, preferred: list[str]) -> bool | None:
     if not preferred:
         return True  # no preferred places: every place fits
     loc = normalize(location)
-    aliases = {"bengaluru": "bangalore", "bangalore": "bengaluru", "mumbai": "bombay", "gurugram": "gurgaon"}
     for pref in preferred:
         p = normalize(pref)
-        if p and (p in loc or (aliases.get(p) and aliases[p] in loc)):
+        # Same city under another name (Bangalore/Bengaluru), a metro (Delhi NCR) or a whole country (India).
+        if p and (p in loc or geo.same_place(location, pref)):
             return True
     return False
 

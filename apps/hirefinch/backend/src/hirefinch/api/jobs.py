@@ -12,8 +12,9 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, Field, HttpUrl, StringConstraints, field_validator
-from sqlalchemy import func, or_, select
+from sqlalchemy import String, and_, func, or_, select
 
+from .. import geo
 from ..db import Application, JobMatch, JobPosting, JobSource, JobStatus, RecruiterContact, ResumeVersion
 from ..domain import RawJob
 from ..errors import ServiceError
@@ -32,9 +33,33 @@ def _latest_match_subquery():  # noqa: ANN202
     return select(JobMatch.job_id, func.max(JobMatch.id).label("mid")).group_by(JobMatch.job_id).subquery()
 
 
+def _norm_location():  # noqa: ANN202
+    """SQL for ``geo.normalize(JobPosting.location)``: lower case, no dots, separators as spaces, space-padded."""
+    expr = func.replace(func.lower(func.coalesce(JobPosting.location, "")), ".", "", type_=String)
+    for ch in geo.SEPARATORS:
+        expr = func.replace(expr, ch, " ", type_=String)
+    return " " + expr + " "
+
+
+def _any_place(terms: list[str]):  # noqa: ANN202
+    norm = _norm_location()
+    return or_(*(norm.like(f"% {t} %") for t in terms))  # bound parameters, never string-built SQL
+
+
+def _worldwide_remote():  # noqa: ANN202
+    """Remote roles open anywhere: no country named, or the location says worldwide/anywhere (``geo.is_worldwide``)."""
+    norm = _norm_location()
+    named_country = _any_place([t for c in geo.COUNTRIES for t in c.terms])
+    bare = func.trim(norm)
+    return and_(JobPosting.work_mode == "remote",
+                or_(_any_place(list(geo.WORLDWIDE_TERMS)), and_(~named_country, or_(
+                    bare == "", bare.in_(sorted(geo.REMOTE_ONLY)), JobPosting.location.is_(None)))))
+
+
 def _filtered(user_id: int, q: str | None, company: str | None, title: str | None, location: str | None, work_mode: str | None,
               min_score: float | None, max_score: float | None, min_salary: float | None, max_experience: float | None,
-              source: str | None, status: str | None, posted_after: date | None, include_duplicates: bool):
+              source: str | None, status: str | None, posted_after: date | None, include_duplicates: bool,
+              country: str | None = None, include_remote: bool = False):
     latest = _latest_match_subquery()
     query = (select(JobPosting, JobMatch)
              .outerjoin(latest, latest.c.job_id == JobPosting.id)
@@ -50,7 +75,15 @@ def _filtered(user_id: int, q: str | None, company: str | None, title: str | Non
     if title:
         query = query.where(func.lower(JobPosting.title).like(like(title)))
     if location:
-        query = query.where(func.lower(JobPosting.location).like(like(location)))
+        # "Bangalore" also finds "Bengaluru", "Delhi NCR" finds Gurugram and Noida, "India" finds every Indian city.
+        terms = geo.place_terms(location)
+        partial = func.lower(JobPosting.location).like(like(location))
+        query = query.where(or_(partial, _any_place(terms)) if terms else partial)
+    if country == "REMOTE":
+        query = query.where(_worldwide_remote())
+    elif country and geo.is_country_code(country):
+        in_country = _any_place(list(geo.BY_CODE[country].terms))
+        query = query.where(or_(in_country, _worldwide_remote()) if include_remote else in_country)
     if work_mode:
         query = query.where(JobPosting.work_mode == work_mode)
     if min_score is not None:
@@ -85,14 +118,25 @@ async def list_jobs(
     max_experience: float | None = Query(None, ge=0, le=40), source: str | None = Query(None, max_length=40),
     status: str | None = Query(None, max_length=400), posted_after: date | None = None, include_duplicates: bool = False,
     sort: str = Query("score", pattern="^(score|recent|posted)$"), page: int = Query(1, ge=1), page_size: int = Query(50, le=200),
+    country: str | None = Query(None, pattern="^([A-Z]{2}|REMOTE)$"), include_remote: bool = False,
 ) -> dict:
     query = _filtered(user.id, q, company, title, location, work_mode, min_score, max_score, min_salary, max_experience, source,
-                      status, posted_after, include_duplicates)
+                      status, posted_after, include_duplicates, country, include_remote)
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     order = {"score": (JobMatch.score.desc().nulls_last(), JobPosting.id.desc()),
              "recent": (JobPosting.discovered_at.desc(),), "posted": (JobPosting.posted_at.desc().nulls_last(),)}[sort]
     rows = (await db.execute(query.order_by(*order).offset((page - 1) * page_size).limit(page_size))).all()
     return {"total": total, "items": [job_summary(job, match) for job, match in rows]}
+
+
+@router.get("/regions")
+async def job_regions(db: DB, user: CurrentUser) -> dict:
+    """Countries your jobs are in, with counts, for the region filter ("India 124 · United States 12 · Remote 30")."""
+    rows = (await db.execute(select(JobPosting.location, JobPosting.work_mode)
+                             .where(JobPosting.user_id == user.id, JobPosting.is_duplicate.is_(False),
+                                    JobPosting.status != JobStatus.WITHDRAWN)
+                             .limit(20000))).all()
+    return {"regions": geo.region_counts([(loc, mode) for loc, mode in rows])}
 
 
 @router.get("/export.csv")
