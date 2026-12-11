@@ -3,6 +3,9 @@
 set -e
 
 alembic upgrade head
+# Place columns for jobs ingested before they existed: a no-op once filled. Not fatal: the site still serves,
+# and region filters miss only the jobs not yet filled until `hirefinch backfill-places` is run by hand.
+hirefinch backfill-places || echo "warning: backfill-places failed; run it by hand" >&2
 
 # Reachable only through the nginx container on the private compose network. Only proxies on private
 # networks are trusted for X-Forwarded-For: with "*" a client could name its own address and dodge the

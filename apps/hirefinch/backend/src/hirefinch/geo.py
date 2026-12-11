@@ -5,9 +5,11 @@ Noida", "London, UK"). This module knows the names that mean the same place and 
 so "India" finds a job in "Pune" and "Bangalore" finds one in "Bengaluru". It is a fixed list, not a geocoder:
 a place it does not know is simply "unknown", never guessed.
 
-Both the SQL filter (``api.jobs``) and Python (matching, region counts) use the same normalisation: lower
-case, dots removed ("U.S." → "us"), separators turned into spaces, and the text padded with spaces, so a
-term matches whole words only (" us " never matches "business").
+One normalisation serves everything: lower case, dots removed ("U.S." → "us"), separators turned into
+spaces, and the text padded with spaces, so a term matches whole words only (" us " never matches
+"business"). Ingest stores its result per job (``locate``: the normalised text, country, city and remote
+scope in ``job_posting``), so the SQL filters (``api.jobs``) compare columns instead of re-normalising text.
+After a change to the place lists here, run ``hirefinch backfill-places --all`` to re-derive stored jobs.
 """
 
 from __future__ import annotations
@@ -102,7 +104,7 @@ WORLDWIDE_TERMS = ("worldwide", "anywhere", "global", "globally", "any location"
 REMOTE_ONLY = {"remote", "fully remote", "100% remote", "remote first", "remote only", "work from home", "wfh",
                 "flexible remote", "flexible", "distributed", "home based", "homebased", "virtual"}
 
-# Characters that separate parts of a location; the SQL side replaces the same ones (``api.jobs``).
+# Characters that separate parts of a location.
 SEPARATORS = ",()/|;-–—:·•"
 
 
@@ -182,10 +184,75 @@ def region_counts(rows: list[tuple[str | None, str | None]]) -> list[dict]:
             counts[code] = counts.get(code, 0) + 1
         if work_mode == "remote" and is_worldwide(location, work_mode):
             worldwide += 1
+    return region_list(counts, worldwide)
+
+
+def region_list(counts: dict[str, int], worldwide: int) -> list[dict]:
+    """The region filter's options: countries by job count (most first), then remote-anywhere."""
     out = [{"code": code, "name": BY_CODE[code].name, "count": n}
-           for code, n in sorted(counts.items(), key=lambda kv: (-kv[1], BY_CODE[kv[0]].name))]
+           for code, n in sorted(counts.items(), key=lambda kv: (-kv[1], BY_CODE[kv[0]].name)) if code in BY_CODE]
     return out + ([{"code": "REMOTE", "name": "Remote, anywhere", "count": worldwide}] if worldwide else [])
 
 
 def is_country_code(code: str) -> bool:
     return bool(re.fullmatch(r"[A-Z]{2}", code or "")) and code in BY_CODE
+
+
+# ---------------------------------------------------------------- stored per job (``job_posting`` geo columns)
+
+REMOTE_NONE, REMOTE_COUNTRY, REMOTE_ANYWHERE = "none", "country", "anywhere"
+
+# Country terms that are not cities: country names, nicknames, states, provinces and areas.
+_NOT_CITIES = frozenset({
+    *(c.name.lower() for c in COUNTRIES), *_COUNTRY_NICKNAMES,
+    "karnataka", "maharashtra", "telangana", "tamil nadu", "tamilnadu", "kerala", "andhra pradesh", "uttar pradesh",
+    "haryana", "gujarat", "rajasthan", "west bengal", "punjab", "odisha", "madhya pradesh", "goa", "bihar", "jharkhand",
+    "chhattisgarh", "uttarakhand", "assam", "ncr", "delhi ncr", "united states of america", "california", "new york",
+    "texas", "massachusetts", "illinois", "florida", "colorado", "new jersey", "virginia", "north carolina",
+    "pennsylvania", "oregon", "arizona", "utah", "minnesota", "michigan", "ohio", "bay area", "great britain",
+    "scotland", "wales", "northern ireland", "ontario", "british columbia", "quebec", "alberta", "bali",
+})
+# "new york" is a state and a city: shown as the city when nothing more precise is named.
+_CITY_TOO = frozenset({"new york"})
+_CANONICAL_CITY = {name: group[0] for group in CITY_ALIASES for name in group}
+CITY_TERMS: tuple[str, ...] = tuple(dict.fromkeys(
+    [t for c in COUNTRIES for t in c.terms if t not in _NOT_CITIES or t in _CITY_TOO]
+    + [n for group in CITY_ALIASES for n in group if n not in _NOT_CITIES or n in _CITY_TOO]))
+
+
+@dataclass(frozen=True)
+class Place:
+    """What ``job_posting`` stores about a job's location, derived once at ingest."""
+
+    norm: str  # ``normalize(location)``: the text the location filter searches, whole words
+    country: str | None  # ISO code of the first country the location names
+    other_countries: str | None  # any further ones, space-padded (" GB US "), else None
+    city: str | None  # canonical name of the first known city ("bengaluru" for "Bangalore"), else None
+    remote_scope: str  # none | country (remote, limited to a place) | anywhere (remote, open anywhere)
+
+
+def _first(norm: str, terms: tuple[str, ...] | list[str]) -> tuple[int, int] | None:
+    """(position, -length) of the earliest, then longest, whole-word term in ``norm``; None if none."""
+    best = None
+    for term in terms:
+        i = norm.find(f" {term} ")
+        if i >= 0 and (best is None or (i, -len(term)) < best[:2]):
+            best = (i, -len(term), term)
+    return best
+
+
+def locate(location: str | None, work_mode: str | None) -> Place:
+    norm = normalize(location)
+    found = []
+    for c in COUNTRIES:
+        hit = _first(norm, c.terms)
+        if hit is not None:
+            found.append((hit[:2], c.code))
+    codes = [code for _, code in sorted(found)]  # in the order the location names them
+    city_hit = _first(norm, CITY_TERMS)
+    city = _CANONICAL_CITY.get(city_hit[2], city_hit[2]) if city_hit else None
+    scope = REMOTE_NONE
+    if work_mode == "remote":
+        scope = REMOTE_ANYWHERE if is_worldwide(location, work_mode) else REMOTE_COUNTRY
+    return Place(norm=norm, country=codes[0] if codes else None,
+                 other_countries=f" {' '.join(codes[1:])} " if len(codes) > 1 else None, city=city, remote_scope=scope)

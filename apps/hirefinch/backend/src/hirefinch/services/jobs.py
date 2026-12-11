@@ -8,9 +8,10 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 
 from email_validator import EmailNotValidError, validate_email
-from sqlalchemy import or_, select
+from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .. import geo
 from ..candidate import CandidateProfile, build_candidate
 from ..config import Settings
 from ..connectors.base import ConnectorAuthError, ConnectorError, SourceContext, Support
@@ -97,6 +98,54 @@ def _requirements(parsed: ParsedJob) -> list[JobRequirement]:
     return rows
 
 
+PLACE_FIELDS = ("location_norm", "country", "other_countries", "city", "remote_scope")
+
+
+def _place_values(location: str | None, work_mode: str | None) -> dict[str, str | None]:
+    place = geo.locate(location, work_mode)
+    return {"location_norm": place.norm[:310], "country": place.country, "other_countries": place.other_countries,
+            "city": place.city, "remote_scope": place.remote_scope}
+
+
+def set_place(job: JobPosting) -> None:
+    """Store where the job is (country, city, remote scope) from its location and work mode."""
+    for name, value in _place_values(job.location, job.work_mode).items():
+        setattr(job, name, value)
+
+
+async def backfill_places(db: AsyncSession, *, everything: bool = False, apply: bool = True,
+                          batch_size: int = 500) -> dict[str, int]:
+    """Fill the place columns for jobs ingested before they existed, a batch at a time, committing each batch.
+
+    Idempotent: by default only jobs not derived yet (location_norm NULL); ``everything`` re-derives every job
+    (after geo.py learns new places) and writes only the ones that change. ``apply=False`` counts only.
+    ``updated_at`` is kept as it was: deriving columns is not an edit to the job.
+    """
+    cols = [getattr(JobPosting, n) for n in PLACE_FIELDS]
+    counts = {"checked": 0, "changed": 0}
+    last_id = 0
+    while True:
+        query = (select(JobPosting.id, JobPosting.location, JobPosting.work_mode, JobPosting.updated_at, *cols)
+                 .where(JobPosting.id > last_id).order_by(JobPosting.id).limit(batch_size))
+        if not everything:
+            query = query.where(JobPosting.location_norm.is_(None))
+        rows = (await db.execute(query)).all()
+        if not rows:
+            break
+        last_id = rows[-1].id
+        changes = []
+        for row in rows:
+            values = _place_values(row.location, row.work_mode)
+            if any(getattr(row, n) != v for n, v in values.items()):
+                changes.append({"id": row.id, "updated_at": row.updated_at, **values})
+        counts["checked"] += len(rows)
+        counts["changed"] += len(changes)
+        if apply and changes:
+            await db.execute(update(JobPosting), changes)  # bulk UPDATE by primary key, bound parameters
+            await db.commit()
+    return counts
+
+
 def _apply_parse(job: JobPosting, raw: RawJob, text: str, hidden: str, parsed: ParsedJob) -> None:
     route, email = _apply_route(raw, parsed, text)
     safety = scan(text, hidden, company=raw.company, emails=[e for e in [email, *parsed.emails] if e])
@@ -105,6 +154,7 @@ def _apply_parse(job: JobPosting, raw: RawJob, text: str, hidden: str, parsed: P
     job.description_sha256 = sha256_text(text)
     job.parsed = parsed.model_dump(mode="json")
     job.work_mode = parsed.work_mode
+    set_place(job)
     job.salary_min_lpa, job.salary_max_lpa, job.salary_text = parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text
     job.experience_min, job.experience_max = parsed.experience_min, parsed.experience_max
     job.apply_method, job.apply_email = route, email

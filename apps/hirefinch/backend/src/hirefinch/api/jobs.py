@@ -12,7 +12,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import StreamingResponse
 from email_validator import EmailNotValidError, validate_email
 from pydantic import BaseModel, Field, HttpUrl, StringConstraints, field_validator
-from sqlalchemy import String, and_, func, or_, select
+from sqlalchemy import func, or_, select
 
 from .. import geo
 from ..db import Application, JobMatch, JobPosting, JobSource, JobStatus, RecruiterContact, ResumeVersion
@@ -33,27 +33,18 @@ def _latest_match_subquery():  # noqa: ANN202
     return select(JobMatch.job_id, func.max(JobMatch.id).label("mid")).group_by(JobMatch.job_id).subquery()
 
 
-def _norm_location():  # noqa: ANN202
-    """SQL for ``geo.normalize(JobPosting.location)``: lower case, no dots, separators as spaces, space-padded."""
-    expr = func.replace(func.lower(func.coalesce(JobPosting.location, "")), ".", "", type_=String)
-    for ch in geo.SEPARATORS:
-        expr = func.replace(expr, ch, " ", type_=String)
-    return " " + expr + " "
+def _in_country(code: str):  # noqa: ANN202
+    """Jobs whose location names the country (``job_posting.country``, or one of several it names)."""
+    return or_(JobPosting.country == code, JobPosting.other_countries.like(f"% {code} %"))
 
 
-def _any_place(terms: list[str]):  # noqa: ANN202
-    norm = _norm_location()
-    return or_(*(norm.like(f"% {t} %") for t in terms))  # bound parameters, never string-built SQL
+def _remote_anywhere():  # noqa: ANN202
+    return JobPosting.remote_scope == geo.REMOTE_ANYWHERE
 
 
-def _worldwide_remote():  # noqa: ANN202
-    """Remote roles open anywhere: no country named, or the location says worldwide/anywhere (``geo.is_worldwide``)."""
-    norm = _norm_location()
-    named_country = _any_place([t for c in geo.COUNTRIES for t in c.terms])
-    bare = func.trim(norm)
-    return and_(JobPosting.work_mode == "remote",
-                or_(_any_place(list(geo.WORLDWIDE_TERMS)), and_(~named_country, or_(
-                    bare == "", bare.in_(sorted(geo.REMOTE_ONLY)), JobPosting.location.is_(None)))))
+def _names_place(terms: list[str]):  # noqa: ANN202
+    """The stored normalised location names one of ``terms`` as whole words."""
+    return or_(*(JobPosting.location_norm.like(f"% {t} %") for t in terms))  # bound parameters
 
 
 def _filtered(user_id: int, q: str | None, company: str | None, title: str | None, location: str | None, work_mode: str | None,
@@ -76,14 +67,18 @@ def _filtered(user_id: int, q: str | None, company: str | None, title: str | Non
         query = query.where(func.lower(JobPosting.title).like(like(title)))
     if location:
         # "Bangalore" also finds "Bengaluru", "Delhi NCR" finds Gurugram and Noida, "India" finds every Indian city.
-        terms = geo.place_terms(location)
         partial = func.lower(JobPosting.location).like(like(location))
-        query = query.where(or_(partial, _any_place(terms)) if terms else partial)
+        if (named := geo.country_for_name(location)) is not None:
+            query = query.where(or_(partial, _in_country(named.code)))  # a country's terms are what set its column
+        elif terms := geo.place_terms(location):
+            query = query.where(or_(partial, _names_place(terms)))
+        else:
+            query = query.where(partial)
     if country == "REMOTE":
-        query = query.where(_worldwide_remote())
+        query = query.where(_remote_anywhere())
     elif country and geo.is_country_code(country):
-        in_country = _any_place(list(geo.BY_CODE[country].terms))
-        query = query.where(or_(in_country, _worldwide_remote()) if include_remote else in_country)
+        in_country = _in_country(country)
+        query = query.where(or_(in_country, _remote_anywhere()) if include_remote else in_country)
     if work_mode:
         query = query.where(JobPosting.work_mode == work_mode)
     if min_score is not None:
@@ -132,11 +127,16 @@ async def list_jobs(
 @router.get("/regions")
 async def job_regions(db: DB, user: CurrentUser) -> dict:
     """Countries your jobs are in, with counts, for the region filter ("India 124 · United States 12 · Remote 30")."""
-    rows = (await db.execute(select(JobPosting.location, JobPosting.work_mode)
-                             .where(JobPosting.user_id == user.id, JobPosting.is_duplicate.is_(False),
-                                    JobPosting.status != JobStatus.WITHDRAWN)
-                             .limit(20000))).all()
-    return {"regions": geo.region_counts([(loc, mode) for loc, mode in rows])}
+    listed = (JobPosting.user_id == user.id, JobPosting.is_duplicate.is_(False), JobPosting.status != JobStatus.WITHDRAWN)
+    counts: dict[str, int] = dict((await db.execute(
+        select(JobPosting.country, func.count()).where(*listed, JobPosting.country.is_not(None))
+        .group_by(JobPosting.country))).all())
+    for others in (await db.scalars(select(JobPosting.other_countries)
+                                    .where(*listed, JobPosting.other_countries.is_not(None)))).all():
+        for code in others.split():
+            counts[code] = counts.get(code, 0) + 1
+    anywhere = await db.scalar(select(func.count()).where(*listed, _remote_anywhere())) or 0
+    return {"regions": geo.region_list(counts, anywhere)}
 
 
 @router.get("/export.csv")

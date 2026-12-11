@@ -275,6 +275,8 @@ class JobPosting(Base):
         Index("ix_job_posting_canonical_url", "canonical_url"),
         Index("ix_job_posting_identity", "normalized_company", "normalized_title"),
         Index("ix_job_posting_status", "status"),
+        Index("ix_job_posting_user_country", "user_id", "country"),
+        Index("ix_job_posting_user_remote_scope", "user_id", "remote_scope"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -289,6 +291,14 @@ class JobPosting(Base):
     normalized_company: Mapped[str] = mapped_column(String(300))
     location: Mapped[str | None] = mapped_column(String(300))
     work_mode: Mapped[str | None] = mapped_column(String(16))
+    # Derived from location and work_mode by ``geo.locate`` at ingest (``services.jobs.set_place``), so the
+    # region filters compare columns instead of normalising text in SQL. location_norm NULL: not derived yet
+    # (``hirefinch backfill-places`` fills it).
+    location_norm: Mapped[str | None] = mapped_column(String(310))
+    country: Mapped[str | None] = mapped_column(String(2))  # ISO 3166-1 alpha-2, the first country named
+    other_countries: Mapped[str | None] = mapped_column(String(100))  # " GB US " when it names several
+    city: Mapped[str | None] = mapped_column(String(64))  # canonical, lower case ("bengaluru")
+    remote_scope: Mapped[str | None] = mapped_column(String(8))  # none | country | anywhere
     employment_type: Mapped[str | None] = mapped_column(String(64))
     salary_min_lpa: Mapped[float | None] = mapped_column(Float)
     salary_max_lpa: Mapped[float | None] = mapped_column(Float)
