@@ -137,6 +137,8 @@ def role_family(title: str, skills: list[str]) -> str:
 def _location_ok(location: str | None, preferred: list[str]) -> bool | None:
     if not location:
         return None
+    if not preferred:
+        return True  # no preferred places: every place fits
     loc = normalize(location)
     aliases = {"bengaluru": "bangalore", "bangalore": "bengaluru", "mumbai": "bombay", "gurugram": "gurgaon"}
     for pref in preferred:
@@ -218,6 +220,8 @@ def evaluate(
 
     # --- role & seniority
     sim, closest = title_similarity(title, prefs.target_roles)
+    if not prefs.target_roles:
+        sim, closest = 0.6, "no target roles set"  # neutral until you name roles (or upload a resume)
     non_engineering = is_non_engineering(title)
     if tech is not None and tech >= 0.6 and not non_engineering:
         sim = max(sim, 0.5)  # a different title with a strong skill match still deserves a look

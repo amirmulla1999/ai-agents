@@ -67,7 +67,7 @@ async def test_dashboard_says_when_no_source_is_on(client, urt):
         await db.commit()
     warnings = [w["message"] for w in (await client.get("/api/dashboard")).json()["warnings"]]
     assert any("No job sources are switched on" in w for w in warnings)
-    assert any("job preferences are still the starting ones" in w for w in warnings)
+    assert any("No target roles yet" in w for w in warnings)  # a new account, no resume yet
     run = (await client.post("/api/automation/run")).json()
     assert any("No job sources are switched on" in e for e in run["errors"])
 

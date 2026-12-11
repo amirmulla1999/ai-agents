@@ -84,7 +84,32 @@ async def store_master(db: AsyncSession, settings: Settings, user_id: int, data:
         master.is_active = True
     await record(db, user_id, "resume.uploaded", f"master resume uploaded ({fmt}, {len(parsed.warnings)} parse warnings)",
                  actor="user", entity=("resume_master", master.id), details={"sha256": digest})
+    await _roles_from_resume(db, user_id, parsed)
     return master
+
+
+def roles_in(doc: ResumeDocument, limit: int = 5) -> list[str]:
+    """Job titles to search for, from the resume: the most recent non-internship roles first, each once."""
+    entries = sorted(doc.experience, key=lambda e: (e.is_current, e.end or e.start or datetime.min.date()), reverse=True)
+    roles: list[str] = []
+    for entry in [e for e in entries if not e.is_internship] or entries:
+        title = " ".join(entry.title.split())[:80]
+        if title and title.lower() not in (r.lower() for r in roles):
+            roles.append(title)
+    return roles[:limit]
+
+
+async def _roles_from_resume(db: AsyncSession, user_id: int, doc: ResumeDocument) -> None:
+    """Until you name target roles yourself, search for the roles on your resume."""
+    from .settings_store import _profile_row, get_preferences
+
+    prefs = await get_preferences(db, user_id)
+    roles = roles_in(doc)
+    if prefs.target_roles or not roles:
+        return
+    (await _profile_row(db, user_id)).preferences = prefs.model_copy(update={"target_roles": roles}).model_dump(mode="json")
+    await record(db, user_id, "config.preferences", f"target roles taken from your resume: {', '.join(roles)}",
+                 actor="system")
 
 
 async def activate(db: AsyncSession, user_id: int, master_id: int) -> ResumeMaster:

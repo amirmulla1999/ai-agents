@@ -317,6 +317,16 @@ class Preferences(Strict):
         return self
 
 
+
+def starter_preferences() -> Preferences:
+    """What a new account starts with: nobody's roles, cities or pay. Every city and pay level is open,
+    and target roles come from the first resume you upload until you set your own."""
+    # A starting value, not your input: the save-time rule "name at least one role" does not apply yet.
+    return Preferences.model_validate({"target_roles": [], "min_compensation_lpa": None, "target_compensation_lpa": None,
+                                       "preferred_locations": [], "onsite_only_in_preferred_locations": False,
+                                       "max_posting_age_days": 7}, context={"stored": True})
+
+
 class ApplicationMode(StrEnum):
     SUPERVISED = "supervised"
     AUTOMATIC = "automatic"

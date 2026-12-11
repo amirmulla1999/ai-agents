@@ -15,7 +15,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import AutomationPolicyRow, UserProfile
-from ..domain import ApplicationMode, AutomationPolicy, Preferences, Profile
+from ..domain import ApplicationMode, AutomationPolicy, Preferences, Profile, starter_preferences
 from .audit import record
 
 log = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ async def _profile_row(db: AsyncSession, user_id: int) -> UserProfile:
     row = await db.scalar(select(UserProfile).where(UserProfile.user_id == user_id))
     if row is None:
         row = UserProfile(user_id=user_id, profile=Profile().model_dump(mode="json"),
-                          preferences=Preferences().model_dump(mode="json"))
+                          preferences=starter_preferences().model_dump(mode="json"))
         db.add(row)
         await db.flush()
     return row

@@ -18,8 +18,14 @@ from .ats import _date
 from .base import Connector, ConnectorAuthError, ConnectorError, FetchResult, SourceContext
 
 
+NO_ROLES = "no roles to search for: upload your resume or add target roles in Profile → Preferences"
+
+
 def _queries(ctx: SourceContext) -> list[str]:
-    return [str(q)[:100] for q in (ctx.config.get("queries") or ctx.preferences.target_roles[:5]) if str(q).strip()]
+    queries = [str(q)[:100] for q in (ctx.config.get("queries") or ctx.preferences.target_roles[:5]) if str(q).strip()]
+    if not queries:  # searching nothing would look like "no jobs found"
+        raise ConnectorError(f"jooble: {NO_ROLES}", retryable=False)
+    return queries
 
 
 class JoobleConnector(Connector):

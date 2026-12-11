@@ -24,7 +24,7 @@ from ..db import (
 from ..notifications.outbox import process_outbox
 from ..services.notify import daily_summary, enqueue_daily_summary
 from ..services.resumes import active_master
-from ..domain import Preferences
+from ..domain import Preferences, starter_preferences
 from ..services.settings_store import get_policy_state, get_preferences, get_profile
 from .deps import DB, URT, CurrentUser, audit_out, outbox_out
 
@@ -79,10 +79,17 @@ async def dashboard(db: DB, rt: URT) -> dict:
         warnings.append({"level": "warning", "message": "Automation is paused"})
     if await active_master(db, uid) is None:
         warnings.append({"level": "warning", "message": "No master resume yet: upload one in Profile"})
-    if (await get_preferences(db, uid)).model_dump(mode="json") == Preferences().model_dump(mode="json"):
-        warnings.append({"level": "warning", "message": "Your job preferences are still the starting ones (software and AI "
+    prefs = (await get_preferences(db, uid)).model_dump(mode="json")
+    if prefs == Preferences().model_dump(mode="json"):  # accounts made before neutral starting preferences
+        warnings.append({"level": "warning", "message": "Your job preferences are still the old starting ones (software and AI "
                          "roles, Bengaluru/Mumbai/Pune, at least 30 LPA, posted in the last 3 days). Set your own roles, "
                          "cities and pay in Profile → Preferences, or good matches are scored down or skipped."})
+    elif not prefs["target_roles"]:
+        warnings.append({"level": "warning", "message": "No target roles yet: upload your resume (its job titles are used) "
+                         "or add roles in Profile → Preferences, so searches know what to look for."})
+    elif prefs == {**starter_preferences().model_dump(mode="json"), "target_roles": prefs["target_roles"]}:
+        warnings.append({"level": "info", "message": "Searching for " + ", ".join(prefs["target_roles"][:3])
+                         + " in any city and at any pay. Set your cities and minimum pay in Profile → Preferences."})
     if (await get_profile(db, uid)).notification_email is None:
         warnings.append({"level": "info", "message": "No notification email set: notifications are held"})
     if not rt.sender.configured:

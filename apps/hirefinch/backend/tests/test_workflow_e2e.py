@@ -20,6 +20,12 @@ async def _setup(client: httpx.AsyncClient, resume_docx: bytes) -> None:
     assert profile["candidate"]["years_experience"] > 3
     body = profile["profile"] | {"notification_email": "me@example.com", "notice_period_days": 30}
     assert (await client.put("/api/profile", json=body)).status_code == 200
+    # The job seeker in this story: Java/AI roles in Bengaluru, Mumbai or Pune, at least 30 LPA (a new account
+    # starts with no cities or pay floor).
+    from hirefinch.domain import Preferences
+
+    prefs = Preferences().model_dump(mode="json")
+    assert (await client.put("/api/preferences", json=prefs)).status_code == 200
 
 
 async def _job_id(client: httpx.AsyncClient, external_title: str, company: str) -> int:

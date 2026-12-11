@@ -20,6 +20,7 @@ from ..domain import RawJob
 from ..net import BlockedURL, FetchError
 from ..text import sha256_text
 from .ats import _date
+from .aggregators import NO_ROLES
 from .base import Connector, ConnectorAuthError, ConnectorError, FetchResult, SourceContext
 
 
@@ -39,6 +40,8 @@ class AdzunaConnector(Connector):
         if not re.fullmatch(r"[a-z]{2}", country):
             raise ConnectorError("adzuna: country must be a two-letter code", retryable=False)
         queries = ctx.config.get("queries") or ctx.preferences.target_roles[:4]
+        if not queries:  # searching nothing would look like "no jobs found"
+            raise ConnectorError(f"adzuna: {NO_ROLES}", retryable=False)
         result = FetchResult()
         for query in queries:
             params = {

@@ -18,7 +18,7 @@ from hirefinch.db import (
     aware,
     utcnow,
 )
-from hirefinch.domain import AutomationPolicy, ApplicationMode, Profile, RawJob
+from hirefinch.domain import AutomationPolicy, ApplicationMode, Preferences, Profile, RawJob
 from hirefinch.errors import ServiceError
 from hirefinch.notifications.email import EmailError
 from hirefinch.notifications.outbox import MAX_ATTEMPTS, enqueue, process_outbox
@@ -39,6 +39,7 @@ async def _job(rt, resume_docx, *, behavior=None, route="mock", questions=(), ap
         await ensure_sources(db, rt.user_id)
         await store_master(db, rt.settings, rt.user_id, resume_docx, "cv.docx")
         await store.save_profile(db, rt.user_id, Profile(notification_email="me@example.com"))
+        await store.save_preferences(db, rt.user_id, Preferences())  # a seeker who chose backend roles in Pune and others
         source = await db.scalar(select(JobSource).where(JobSource.key == "mock"))
         raw = RawJob(posted_at=date.today(), external_id="r1", url="https://jobs.example.com/r1", title="Backend Engineer", company="Reliable Co",
                      description=JD, location="Pune", apply_method=route if route == "mock" else None,
