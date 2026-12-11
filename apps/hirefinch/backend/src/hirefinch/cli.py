@@ -291,6 +291,17 @@ async def _backfill_salaries(args: argparse.Namespace) -> None:
     print(f"{verb}: {counts['filled']} of {counts['checked']} jobs; {counts['unreadable']} salary texts not understood")
 
 
+async def _backfill_places(args: argparse.Namespace) -> None:
+    from .services.jobs import backfill_places
+
+    rt = build_runtime(get_settings())
+    async with rt.sessionmaker() as db:
+        counts = await backfill_places(db, everything=args.all, apply=not args.dry_run, batch_size=args.batch_size)
+    await rt.close()
+    verb = "would update" if args.dry_run else "updated"
+    print(f"place columns: checked {counts['checked']} jobs, {verb} {counts['changed']}")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="hirefinch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -328,12 +339,17 @@ def main() -> None:
                                                     "counts only without --yes")
     fill.add_argument("--batch-size", type=_batch_size, default=500, help="rows per transaction, 1-10000 (default 500)")
     fill.add_argument("--yes", action="store_true")
+    bf = sub.add_parser("backfill-places", help="fill country/city/remote columns for jobs that lack them (all users)")
+    bf.add_argument("--all", action="store_true", help="re-derive every job, e.g. after geo.py learns new places")
+    bf.add_argument("--dry-run", action="store_true", help="count only, change nothing")
+    bf.add_argument("--batch-size", type=_batch_size, default=500, help="jobs per transaction, 1-10000 (default 500)")
     args = parser.parse_args()
     handler = {"create-superadmin": _create_superadmin, "set-password": _set_password,
                "import-env-integrations": _import_env, "load-config": _load_config, "upload-resume": _upload,
                "run": _run, "tick": _tick, "recover": _recover, "rescore": _rescore,
                "regenerate-resumes": _regenerate, "sign-out-everyone": _sign_out_all,
-               "reencrypt-secrets": _reencrypt, "backfill-salaries": _backfill_salaries}[args.command]
+               "reencrypt-secrets": _reencrypt, "backfill-salaries": _backfill_salaries,
+               "backfill-places": _backfill_places}[args.command]
     asyncio.run(handler(args))
 
 

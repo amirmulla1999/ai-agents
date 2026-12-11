@@ -104,6 +104,8 @@ class SearchArgs(BaseModel):
     posted_within_days: int | None = Field(default=None, ge=1, le=60)
     only_new: bool = False
     limit: int = Field(default=6, ge=1, le=10)
+    country: str | None = Field(default=None, pattern="^([A-Z]{2}|REMOTE)$")
+    include_remote: bool = False
 
 
 class JobArgs(BaseModel):
@@ -152,7 +154,7 @@ async def search_jobs(ctx: Ctx, a: SearchArgs) -> ToolOutput:
     posted_after = date.today() - timedelta(days=a.posted_within_days) if a.posted_within_days else None
     status = f"{JobStatus.DISCOVERED},{JobStatus.MATCH_EVALUATED},{JobStatus.SHORTLISTED}" if a.only_new else None
     query = _filtered(ctx.rt.user_id, a.query, None, None, a.location, None, a.min_score, None, None, None, None, status,
-                      posted_after, False)
+                      posted_after, False, a.country, a.include_remote)
     from ...db import JobMatch
 
     rows = (await ctx.db.execute(query.order_by(JobMatch.score.desc().nulls_last(), JobPosting.id.desc()).limit(a.limit))).all()
@@ -510,8 +512,10 @@ async def _run(ctx: Ctx, action: ChatAction) -> str:
 
 
 TOOLS: dict[str, tuple[type[BaseModel], Any, str]] = {
-    "search_jobs": (SearchArgs, search_jobs, "Search jobs already in the user's account. Args: query (keywords/role), location, "
-                    "min_score 0-100, posted_within_days, only_new (not yet applied), limit ≤10."),
+    "search_jobs": (SearchArgs, search_jobs, "Search jobs already in the user's account. Args: query (keywords/role), location "
+                    "(city, metro such as 'Delhi NCR', or country; aliases like Bangalore/Bengaluru work), country (ISO code "
+                    "such as IN, US, GB, or REMOTE for remote-anywhere), include_remote (with country: also remote-anywhere "
+                    "jobs), min_score 0-100, posted_within_days, only_new (not yet applied), limit ≤10."),
     "job_details": (JobArgs, job_details, "Details, score, matched skills and gaps for one job. Args: job_id."),
     "discover_jobs": (NoArgs, discover, "Start a fresh search across all the user's enabled job sources (takes minutes)."),
     "web_search": (WebSearchArgs, web_search, "Search the web (licensed search API) for live postings on company career "
