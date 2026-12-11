@@ -249,6 +249,8 @@ async def dispatch_due(rt: Runtime) -> dict[str, int]:
                 await outreach.send(db, rt, draft, actor="system")
                 sent["emails"] += 1
             except ServiceError as exc:
+                if exc.code in ("in_flight", "already_sent", "bad_state"):
+                    continue  # sent or being sent elsewhere: never reset its status
                 draft.status = "draft"  # back to you, with the reason
                 await outreach.request_approval(db, draft, exc.message)
                 await db.commit()

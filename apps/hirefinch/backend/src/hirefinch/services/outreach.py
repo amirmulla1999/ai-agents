@@ -15,8 +15,9 @@ from datetime import timedelta
 from pathlib import Path
 
 from email_validator import EmailNotValidError, validate_email
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..db import (
@@ -183,7 +184,11 @@ async def sent_today(db: AsyncSession, user_id: int) -> int:
         EmailDraft.status == "sent", EmailDraft.updated_at >= utcnow() - timedelta(days=1))) or 0)
 
 
+SENDABLE = ("draft", "failed", "scheduled")
+
+
 async def send(db: AsyncSession, rt: Runtime, draft_row: EmailDraft, *, actor: str) -> EmailDraft:
+    await db.refresh(draft_row)  # the scheduler may hold this row from before another send
     state = await get_policy_state(db, draft_row.user_id)
     if state.emergency_stop:
         raise ServiceError("emergency_stop", "emergency stop is engaged", 423)
@@ -208,7 +213,13 @@ async def send(db: AsyncSession, rt: Runtime, draft_row: EmailDraft, *, actor: s
                          attachments=[Attachment(path=path, filename=_attachment_name(draft_row, path, profile), sha256=sha)],
                          reply_to=str(profile.contact_email) if profile.contact_email else None,
                          html=render_html(draft_row.body) if profile.email_style.html else None)
-    draft_row.status = "sending"
+    # Claim it in one statement: of two senders (you and the scheduler, or two servers), only one gets it.
+    claimed = await db.execute(update(EmailDraft).where(EmailDraft.id == draft_row.id, EmailDraft.status.in_(SENDABLE))
+                               .values(status="sending", updated_at=utcnow()).execution_options(synchronize_session=False))
+    if claimed.rowcount != 1:
+        await db.rollback()
+        raise ServiceError("in_flight", "this email is already being sent", 409)
+    set_committed_value(draft_row, "status", "sending")
     await db.commit()  # a crash now leaves "sending", which is never resent automatically
     try:
         result = await rt.sender.send(mail)

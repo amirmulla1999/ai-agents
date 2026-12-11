@@ -543,7 +543,7 @@ class NotificationOutbox(Base):
     body: Mapped[str] = mapped_column(Text)
     # [{"path", "filename", "sha256"}]: verified again just before sending.
     attachments: Mapped[list[Any]] = mapped_column(default=list)
-    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | sent | dead | held
+    status: Mapped[str] = mapped_column(String(16), default="pending")  # pending | sending | sent | dead | held
     attempts: Mapped[int] = mapped_column(Integer, default=0)
     next_attempt_at: Mapped[datetime] = _ts()
     last_error: Mapped[str | None] = mapped_column(Text)

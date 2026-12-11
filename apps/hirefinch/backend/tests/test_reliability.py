@@ -309,6 +309,46 @@ async def test_outreach_guards(urt, resume_docx, sender):
             await outreach.send(db, urt, draft2, actor="user")
 
 
+async def test_an_email_held_by_two_senders_goes_out_once(urt, resume_docx, sender):
+    """The scheduler holds a draft loaded earlier while you send it yourself: it must not send it again."""
+    job_id = await _job(urt, resume_docx, recruiter="sam.lee@reliable.example.com")
+    async with urt.sessionmaker() as db:
+        job = await db.get(JobPosting, job_id)
+        await advance(db, urt, job)
+        from hirefinch.db import EmailDraft, RecruiterContact
+
+        contact = await db.scalar(select(RecruiterContact).where(RecruiterContact.job_id == job_id))
+        draft_id = (await outreach.draft(db, urt, job, contact)).id
+        await db.commit()
+    async with urt.sessionmaker() as scheduler_db, urt.sessionmaker() as your_db:
+        stale = await scheduler_db.get(EmailDraft, draft_id)  # loaded while it was still a draft
+        await outreach.send(your_db, urt, await your_db.get(EmailDraft, draft_id), actor="user")
+        with pytest.raises(ServiceError) as caught:
+            await outreach.send(scheduler_db, urt, stale, actor="user")
+        assert caught.value.code == "already_sent"
+    assert len(sender.sent) == 1
+
+
+async def test_two_outbox_runs_at_once_send_each_notification_once(urt, sender):
+    import asyncio
+
+    async with urt.sessionmaker() as db:
+        await store.save_profile(db, urt.user_id, Profile(notification_email="me@example.com"))
+        for i in range(3):
+            await enqueue(db, urt.user_id, "daily_summary", f"digest-{i}", f"Summary {i}", "body")
+        await db.commit()
+    slow = sender._send
+
+    async def slow_send(msg, mail):  # noqa: ANN001, ANN202
+        await asyncio.sleep(0.05)  # like SMTP: the other run starts meanwhile
+        return await slow(msg, mail)
+
+    sender._send = slow_send
+    results = await asyncio.gather(*(process_outbox(urt.sessionmaker, urt.sender, urt.user_id) for _ in range(3)))
+    assert sum(r["sent"] for r in results) == 3
+    assert sorted(m.subject for m, _ in sender.sent) == ["Summary 0", "Summary 1", "Summary 2"]
+
+
 async def test_personal_and_injected_addresses_are_not_verified(urt, resume_docx):
     async with urt.sessionmaker() as db:
         await ensure_sources(db, urt.user_id)

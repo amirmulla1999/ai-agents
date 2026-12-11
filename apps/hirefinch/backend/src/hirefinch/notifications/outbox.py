@@ -10,8 +10,9 @@ from __future__ import annotations
 import logging
 from datetime import timedelta
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm.attributes import set_committed_value
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from ..db import NotificationOutbox, utcnow
@@ -68,6 +69,15 @@ async def process_outbox(sessionmaker: async_sessionmaker[AsyncSession], sender:
                 row.status, row.last_error = "held", reason
                 held += 1
                 continue
+            # Claim the row in one statement, so a manual "process now" and the scheduler never both send it.
+            claimed = await db.execute(update(NotificationOutbox).where(
+                NotificationOutbox.id == row.id, NotificationOutbox.status.in_(("pending", "held")),
+                NotificationOutbox.next_attempt_at <= utcnow()).values(status="sending")
+                .execution_options(synchronize_session=False))
+            await db.commit()
+            if claimed.rowcount != 1:
+                continue
+            set_committed_value(row, "status", "sending")  # in step with the database, so a retry back to "pending" is written
             mail = OutgoingEmail(to=str(to), subject=row.subject, body=row.body,
                                  message_id=message_id_for(f"notify-u{user_id}-{row.id}-{row.dedupe_key}"),
                                  attachments=[Attachment(**a) for a in row.attachments or []])
