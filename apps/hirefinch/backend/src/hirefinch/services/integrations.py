@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..config import Settings
 from ..db import PlatformSetting, UserIntegration, utcnow
 from ..errors import ServiceError
+from ..net import public_transport
 from ..notifications.email import EmailSender, GmailApiSender, ResendSender, SmtpSender, UnconfiguredSender
 from ..security.crypto import SecretBox, SecretError
 from ..security.hosts import UnsafeHost, ensure_https_endpoint, ensure_public_host, ensure_smtp_target
@@ -259,6 +260,17 @@ def build_sender(settings: Settings, http: httpx.AsyncClient, box: SecretBox, ro
                       secrets.get("password"), bool(config.get("starttls", True)), allow_private=settings.allow_private_hosts)
 
 
+def _llm_http(settings: Settings):  # noqa: ANN202
+    """The AI SDK's HTTP client: public addresses only, checked at connect time, and no redirects.
+
+    The SDK's own client follows redirects to anywhere, so an endpoint you control could bounce
+    a request (with your prompt) to an internal address."""
+    from openai import DefaultAsyncHttpxClient
+
+    return DefaultAsyncHttpxClient(transport=public_transport(allow_private=settings.allow_private_hosts),
+                                   follow_redirects=False)
+
+
 def build_llm(settings: Settings, box: SecretBox, row: UserIntegration | None) -> tuple[LLMProvider | None, str | None]:
     if row is None:
         return None, "no AI provider set up (Settings → Integrations)"
@@ -268,19 +280,26 @@ def build_llm(settings: Settings, box: SecretBox, row: UserIntegration | None) -
     try:
         provider = config["provider"]
         if provider == "azure_openai":
-            from agents_core.llm.azure_openai import AzureOpenAIProvider
+            from agents_core.llm.openai_compatible import OpenAIChatProvider
+            from openai import AsyncAzureOpenAI
 
             endpoint = ensure_https_endpoint(config["endpoint"], allow_private=settings.allow_private_hosts)
-            return AzureOpenAIProvider(endpoint=endpoint, deployment=config["deployment"], api_version=config["api_version"],
-                                       temperature=config.get("temperature"), api_key=key), None
+            client = AsyncAzureOpenAI(azure_endpoint=endpoint, api_key=key, api_version=config["api_version"],
+                                      http_client=_llm_http(settings))
+            # The same provider agents-core builds for Azure (the "model" is your deployment), with our HTTP client.
+            azure = OpenAIChatProvider(model=config["deployment"], temperature=config.get("temperature"), client=client)
+            azure.name = "azure_openai"
+            return azure, None
         if provider == "openai_compatible":
             from agents_core.llm.openai_compatible import OpenAIChatProvider
 
             base = config.get("base_url")
             if base:
                 base = ensure_https_endpoint(base, allow_private=settings.allow_private_hosts)
-            return OpenAIChatProvider(model=config["model"], temperature=config.get("temperature"), api_key=key,
-                                      base_url=base), None
+            from openai import AsyncOpenAI
+
+            client = AsyncOpenAI(api_key=key, base_url=base, http_client=_llm_http(settings))
+            return OpenAIChatProvider(model=config["model"], temperature=config.get("temperature"), client=client), None
         if provider == "gemini":
             from agents_core.llm.gemini import GeminiProvider
 

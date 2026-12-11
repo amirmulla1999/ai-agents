@@ -61,6 +61,7 @@ function AutoApply({ app }: { app: Application }) {
             setState("busy");
             try {
               const r = await api<{ url: string }>(`/applications/${app.id}/auto-apply`, { method: "POST" });
+              if (!/^https?:\/\//i.test(r.url)) throw new Error("This job's apply link is not a web address.");
               if (tab) {
                 tab.opener = null;
                 tab.location.href = r.url;

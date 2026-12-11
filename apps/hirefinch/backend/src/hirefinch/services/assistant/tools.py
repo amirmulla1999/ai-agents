@@ -345,17 +345,29 @@ async def apply(ctx: Ctx, a: JobArgs) -> ToolOutput:
 
 
 async def answer_question(ctx: Ctx, a: AnswerArgs) -> ToolOutput:
+    """Propose saving an answer: it counts as yours (and can clear the way to submit), so you confirm it first.
+
+    Job text the assistant reads can carry instructions; without this step it could answer for you."""
     app = await ctx.db.get(Application, a.application_id)
     if app is None or app.user_id != ctx.rt.user_id:
         raise ServiceError("not_found", "application not found", 404)
-    await app_service.set_answer(ctx.db, app, a.question_id, a.answer.strip())
+    question = next((q for q in app.answers if q.id == a.question_id), None)
+    if question is None:
+        raise ServiceError("not_found", "question not found", 404)
+    answer = a.answer.strip()
+    summary = f"Answer “{question.question[:120]}” with “{answer[:200]}” on application {app.id}"
+    action = await _new_action(ctx, "answer_question", {"application_id": app.id, "question_id": question.id,
+                                                        "answer": answer}, summary)
     await ctx.db.commit()
+    return ToolOutput(f"I'll save: {summary}. Waiting for you to confirm.", action=action)
+
+
+async def _answer_saved(ctx: Ctx, app: Application) -> str:
     await ctx.db.refresh(app)
     left = [q for q in app.answers if q.needs_user]
     if left:
-        return ToolOutput(f"Saved. Still needed for application {app.id}:\n" + "\n".join(f"- (question {q.id}) {q.question}" for q in left),
-                          cards=[_app_card(app, [f"answer the question: {q.question}" for q in left])])
-    return ToolOutput(f"Saved. Every question for application {app.id} is answered.", suggestions=[f"Apply to job #{app.job_id}"])
+        return f"Saved. Still needed for application {app.id}:\n" + "\n".join(f"- (question {q.id}) {q.question}" for q in left)
+    return f"Saved. Every question for application {app.id} is answered; ask me to apply to job #{app.job_id}."
 
 
 async def draft_email(ctx: Ctx, a: JobArgs) -> ToolOutput:
@@ -477,6 +489,13 @@ async def _run(ctx: Ctx, action: ChatAction) -> str:
             raise ServiceError("not_found", "email not found", 404)
         sent = await outreach.send(db, rt, row, actor="user")
         return f"Email to {sent.to_email}: {sent.status}."
+    if action.kind == "answer_question":
+        app = await db.get(Application, int(action.payload["application_id"]))
+        if app is None or app.user_id != rt.user_id:
+            raise ServiceError("not_found", "application not found", 404)
+        await app_service.set_answer(db, app, int(action.payload["question_id"]), str(action.payload["answer"]))
+        await db.commit()
+        return await _answer_saved(ctx, app)
     if action.kind == "update_profile":
         current = await get_profile(db, rt.user_id)
         Profile.model_validate({action.payload["field"]: action.payload["value"]})  # strict for the change
@@ -498,8 +517,8 @@ TOOLS: dict[str, tuple[type[BaseModel], Any, str]] = {
     "import_job": (UrlArgs, import_url, "Read a posting link, import it into the account and score it. Args: url."),
     "apply": (JobArgs, apply, "Prepare an application (tailors the resume if needed) and propose submitting it; the user must "
               "confirm. If details are missing it returns the questions to ask. Args: job_id."),
-    "answer_question": (AnswerArgs, answer_question, "Save the user's answer to an application question. Args: application_id, "
-                        "question_id, answer (only what the user actually said)."),
+    "answer_question": (AnswerArgs, answer_question, "Propose saving the user's answer to an application question; the user "
+                        "must confirm. Args: application_id, question_id, answer (only what the user actually said)."),
     "application_status": (StatusArgs, application_status, "The user's recent applications and their status. Args: limit."),
     "draft_email": (JobArgs, draft_email, "Write an email to the job's verified recruiter in the user's email style and "
                     "propose sending it; the user must confirm. Args: job_id."),

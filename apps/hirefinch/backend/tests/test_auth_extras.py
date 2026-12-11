@@ -61,6 +61,25 @@ async def test_two_factor_sign_in(app, client):
         assert off.status_code == 200
 
 
+async def test_guessing_codes_locks_the_account_even_after_fresh_password_sign_ins(app, client):
+    """A right password must not reset the count of wrong codes, or someone with the password guesses forever."""
+    async with app.router.lifespan_context(app):
+        setup = (await client.post("/api/auth/2fa/setup")).json()
+        await client.post("/api/auth/2fa/enable", json={"code": current_code(setup["secret"])})
+        c = await anon(app)
+        statuses = []
+        for _ in range(3):
+            step = (await c.post("/api/auth/login", json={"email": "riya.sharma@example.com", "password": PASSWORD})).json()
+            if "challenge" not in step:
+                statuses.append("locked")
+                break
+            for _ in range(4):
+                statuses.append((await c.post("/api/auth/login/2fa", json={"challenge": step["challenge"], "code": "000001"})).status_code)
+        assert 429 in statuses or "locked" in statuses
+        again = await c.post("/api/auth/login", json={"email": "riya.sharma@example.com", "password": PASSWORD})
+        assert again.status_code == 429  # locked: even the right password waits
+
+
 def test_challenges_expire_and_cannot_be_forged(settings):
     from itsdangerous import URLSafeTimedSerializer
 

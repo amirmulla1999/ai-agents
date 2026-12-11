@@ -108,7 +108,9 @@ def _apply_parse(job: JobPosting, raw: RawJob, text: str, hidden: str, parsed: P
     job.salary_min_lpa, job.salary_max_lpa, job.salary_text = parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text
     job.experience_min, job.experience_max = parsed.experience_min, parsed.experience_max
     job.apply_method, job.apply_email = route, email
-    job.apply_url = raw.apply_url or raw.url
+    # Only web links: a "javascript:" or "data:" link from a job feed must never reach a tab or the extension.
+    apply_url = (raw.apply_url or "").strip()
+    job.apply_url = apply_url if apply_url.lower().startswith(("http://", "https://")) else raw.url
     job.questions = list(raw.questions)
     job.requirements = _requirements(parsed)
     flags = dict(job.flags or {})

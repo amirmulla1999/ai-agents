@@ -52,9 +52,11 @@ async def _system_resolver(host: str) -> list[str]:
 
 
 def _is_public(address: str) -> bool:
-    ip = ipaddress.ip_address(address)
-    return not (ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_multicast or ip.is_reserved
-                or ip.is_unspecified)
+    """Globally routable only: also refuses shared space such as 100.64.0.0/10 (carrier NAT, Tailscale)."""
+    ip = ipaddress.ip_address(address.split("%", 1)[0])
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    return ip.is_global and not (ip.is_multicast or ip.is_reserved)
 
 
 class PublicOnlyBackend(httpcore.AsyncNetworkBackend):

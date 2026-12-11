@@ -196,6 +196,8 @@ async def authenticate(db: AsyncSession, email: str, password: str) -> AppUser:
         raise ServiceError("disabled", "this account is disabled; contact the administrator", 403)
     if user.status == UserStatus.PENDING:
         raise ServiceError("unverified", "confirm your email first: check your inbox for the link", 403)
+    if user.totp_enabled_at is not None:
+        return user  # failures are cleared only once the second step succeeds, so guessing codes still locks the account
     user.failed_logins, user.locked_until, user.last_login_at, user.retention_warned_at = 0, None, now, None
     return user
 

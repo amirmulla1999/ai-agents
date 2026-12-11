@@ -41,7 +41,7 @@ async def test_connects_only_to_the_checked_public_address():
     assert inner.connected == [("93.184.216.34", 443), ("93.184.216.35", 443)]  # addresses, never the name again
 
 
-@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1", "fd00::1", "0.0.0.0"])
+@pytest.mark.parametrize("address", ["127.0.0.1", "10.1.2.3", "169.254.169.254", "::1", "fd00::1", "0.0.0.0", "100.100.5.5", "::ffff:10.0.0.1"])
 async def test_private_answers_are_refused_at_connect_time(address):
     inner = Recorder()
     backend = PublicOnlyBackend(resolver=answers([address]), inner=inner)
@@ -142,3 +142,33 @@ def test_mail_connections_work_when_private_hosts_are_allowed():
     server = plain("127.0.0.1", port, timeout=5)
     assert server.sock is not None
     server.close()
+
+
+# ---------------------------------------------------------------- the AI provider's own HTTP client
+
+
+@pytest.mark.parametrize("provider", ["openai_compatible", "azure_openai"])
+def test_ai_provider_client_is_pinned_and_follows_no_redirects(provider, monkeypatch):
+    import socket
+
+    monkeypatch.setattr(socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))])
+    from hirefinch.config import Settings
+    from hirefinch.services.integrations import build_llm
+
+    settings = Settings(_env_file=None, environment="test")
+
+    class Row:
+        config = ({"provider": provider, "model": "m", "base_url": "https://api.example.com/v1"} if provider == "openai_compatible"
+                  else {"provider": provider, "endpoint": "https://x.openai.azure.com", "deployment": "d", "api_version": "2024-06-01"})
+        secret = None
+
+    class Box:
+        def open(self, _):  # noqa: ANN001, ANN202
+            return {"api_key": "k"}
+
+    llm, error = build_llm(settings, Box(), Row())
+    assert error is None
+    http = llm._client._client
+    assert http.follow_redirects is False
+    assert isinstance(http._transport._pool._network_backend, PublicOnlyBackend)
+    assert llm.name == provider

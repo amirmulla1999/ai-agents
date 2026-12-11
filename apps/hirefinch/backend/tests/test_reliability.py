@@ -542,3 +542,45 @@ async def test_new_jobs_are_processed_before_old_ones(urt, resume_docx):
     await pipeline.advance_all(urt, limit=1)  # a batch of one must take the new job
     async with urt.sessionmaker() as db:
         assert (await db.get(JobPosting, stats.new_ids[0])).status != JobStatus.DISCOVERED
+
+
+async def test_the_assistant_never_answers_a_question_for_you_unconfirmed(client, urt, resume_docx):
+    """Text in a posting can steer the model; an answer counts as yours, so it waits for your confirmation."""
+    from agents_core.llm.testing import ScriptedLLM
+
+    job_id = await _job(urt, resume_docx, questions=["Do you need visa sponsorship?"])
+    async with urt.sessionmaker() as db:
+        job = await db.get(JobPosting, job_id)
+        await advance(db, urt, job)
+        app = await db.scalar(select(Application).where(Application.job_id == job_id))
+        question = next(a for a in app.answers if a.needs_user)
+        app_id, question_id = app.id, question.id
+    runtime = client._transport.app.state.runtime
+    runtime.llm_override = ScriptedLLM([
+        {"tool": "answer_question", "args": {"application_id": app_id, "question_id": question_id, "answer": "No"}},
+        {"tool": None, "reply": "Done."},
+    ])
+    try:
+        cid = (await client.post("/api/assistant/conversations")).json()["id"]
+        reply = (await client.post(f"/api/assistant/conversations/{cid}/messages", json={"text": "help"})).json()["messages"][-1]
+    finally:
+        runtime.llm_override = None
+    assert reply["action"]["kind"] == "answer_question" and reply["action"]["status"] == "pending"
+    async with urt.sessionmaker() as db:
+        assert (await db.get(Application, app_id)).answers[0].needs_user  # nothing saved yet
+    done = await client.post(f"/api/assistant/actions/{reply['action']['id']}/confirm")
+    assert done.status_code == 200
+    async with urt.sessionmaker() as db:
+        saved = next(a for a in (await db.get(Application, app_id)).answers if a.id == question_id)
+        assert saved.answer == "No" and not saved.needs_user
+
+
+async def test_only_web_links_are_kept_as_apply_links(urt):
+    async with urt.sessionmaker() as db:
+        await ensure_sources(db, urt.user_id)
+        source = await db.scalar(select(JobSource).where(JobSource.key == "mock"))
+        raw = RawJob(posted_at=date.today(), external_id="js1", url="https://jobs.example.com/js1", title="Engineer",
+                     company="Feed Co", description=JD, location="Pune", apply_url="javascript:alert(document.cookie)")
+        stats = await ingest(db, urt.settings, source, [raw], await store.get_preferences(db, urt.user_id))
+        await db.commit()
+        assert (await db.get(JobPosting, stats.new_ids[0])).apply_url == "https://jobs.example.com/js1"
