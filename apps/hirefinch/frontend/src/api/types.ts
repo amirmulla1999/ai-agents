@@ -39,6 +39,7 @@ export interface User {
   two_factor?: boolean;
   google_linked?: boolean;
   recovery_codes_left?: number;
+  account_type?: "seeker" | "employer";
 }
 
 export interface AuthState {

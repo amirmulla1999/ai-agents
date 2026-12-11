@@ -1,9 +1,10 @@
 // Public pages: sign in, register, verify email, forgot/reset password, privacy.
 
-import { Lock, MailCheck, ShieldCheck, UserPlus } from "lucide-react";
+import { Briefcase, Building2, Lock, MailCheck, ShieldCheck, UserPlus } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "../api/client";
+import type { AccountType } from "../api/organizations";
 import type { AuthMessage, LoginResponse } from "../api/types";
 import { AuthButtonLink, AuthInput, AuthLink, AuthShell, DevLink, FormError, FormSuccess, GoogleButton, SubmitButton } from "../components/AuthShell";
 import { BRAND } from "../brand";
@@ -156,14 +157,44 @@ export function LoginPage({ onSignedIn, expired }: { onSignedIn: () => void; exp
   );
 }
 
+const ACCOUNT_TYPES: { value: AccountType; label: string; hint: string; icon: typeof Lock }[] = [
+  { value: "seeker", label: "Looking for a job", hint: "Find roles and tailor your resume", icon: Briefcase },
+  { value: "employer", label: "I'm hiring", hint: "Set up a verified company page", icon: Building2 },
+];
+
+function AccountTypeChoice({ value, onChange }: { value: AccountType; onChange: (v: AccountType) => void }) {
+  return (
+    <fieldset>
+      <legend className="mb-2 block text-sm font-medium text-slate-700">I'm here because</legend>
+      <div className="grid grid-cols-2 gap-3">
+        {ACCOUNT_TYPES.map(({ value: v, label, hint, icon: Icon }) => (
+          <label
+            key={v}
+            className={`flex cursor-pointer flex-col gap-1 rounded-xl border bg-surface p-3.5 text-sm transition has-[:focus-visible]:ring-4 has-[:focus-visible]:ring-indigo-500/20 ${
+              value === v ? "border-indigo-500 ring-1 ring-indigo-500" : "border-slate-200 hover:border-slate-300"
+            }`}
+          >
+            <input type="radio" name="account_type" value={v} checked={value === v} onChange={() => onChange(v)} className="sr-only" />
+            <span className="flex items-center gap-2 font-semibold text-slate-900">
+              <Icon className={`size-4 ${value === v ? "text-indigo-600" : "text-slate-400"}`} aria-hidden /> {label}
+            </span>
+            <span className="text-xs text-slate-500">{hint}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 export function RegisterPage() {
+  const [accountType, setAccountType] = useState<AccountType>("seeker");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [consent, setConsent] = useState(false);
   const [done, setDone] = useState<AuthMessage | null>(null);
   const form = useSubmit(
-    () => api<AuthMessage>("/auth/register", { method: "POST", body: { email, password, full_name: name || null, consent } }),
+    () => api<AuthMessage>("/auth/register", { method: "POST", body: { email, password, full_name: name || null, consent, account_type: accountType } }),
     setDone,
   );
   const short = password.length > 0 && password.length < 12;
@@ -178,6 +209,9 @@ export function RegisterPage() {
     return (
       <AuthShell badge={<Pill icon={MailCheck}>Almost there</Pill>} title="Check your email" subtitle={`We sent a confirmation link to ${email}.`}>
         <FormSuccess>{done.message} The link works for 48 hours.</FormSuccess>
+        {accountType === "employer" && (
+          <p className="mt-4 text-sm text-slate-600">After you sign in, open Organisation to create your company page and verify it with your work email.</p>
+        )}
         <DevLink link={done.dev_link} />
         <p className="mt-8 text-center text-sm text-slate-600">
           Confirmed already? <AuthLink to="/login">Sign in</AuthLink>
@@ -186,8 +220,13 @@ export function RegisterPage() {
     );
   }
   return (
-    <AuthShell badge={<Pill icon={UserPlus}>Free account</Pill>} title="Create your account" subtitle="Bring your resume; the agent finds roles and tailors it for each one.">
+    <AuthShell
+      badge={<Pill icon={UserPlus}>Free account</Pill>}
+      title="Create your account"
+      subtitle={accountType === "employer" ? "Create a verified company page, then invite your hiring team." : "Bring your resume; the agent finds roles and tailors it for each one."}
+    >
       <form className="space-y-5" onSubmit={form.submit}>
+        <AccountTypeChoice value={accountType} onChange={setAccountType} />
         <AuthInput label="Full name" name="name" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
         <AuthInput label="Email" name="email" type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" />
         <AuthInput

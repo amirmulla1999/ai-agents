@@ -93,6 +93,7 @@ async def get_owned(db: AsyncSession, model: type, ident: int, user: AppUser, la
 
 def user_out(user: AppUser) -> dict[str, Any]:
     return {"id": user.id, "email": user.email, "full_name": user.full_name, "role": user.role, "status": user.status,
+            "account_type": user.account_type,
             "email_verified": user.email_verified_at is not None, "created_at": iso(user.created_at),
             "two_factor": user.totp_enabled_at is not None, "google_linked": user.google_sub is not None,
             "recovery_codes_left": len(user.recovery_codes or []),

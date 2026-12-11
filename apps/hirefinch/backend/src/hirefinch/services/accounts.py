@@ -22,6 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ..config import Settings
 from ..db import (
+    AccountType,
     Application,
     ApplicationAttempt,
     AppUser,
@@ -82,19 +83,26 @@ async def _send_system(sender: EmailSender, settings: Settings, to: str, subject
     return Delivery(True)
 
 
-async def _issue(db: AsyncSession, user: AppUser, purpose: str, ttl: timedelta) -> str:
+async def _issue(db: AsyncSession, user: AppUser, purpose: str, ttl: timedelta, **fields: object) -> str:
+    """A new single-use token; any unused one of the same purpose is withdrawn. ``fields`` fill the
+    purpose-specific columns (``organization_id`` and ``email`` for ``verify_org``)."""
     await db.execute(delete(AuthToken).where(AuthToken.user_id == user.id, AuthToken.purpose == purpose,
                                              AuthToken.used_at.is_(None)))
     token = secrets.token_urlsafe(32)
-    db.add(AuthToken(user_id=user.id, purpose=purpose, token_hash=_hash(token), expires_at=utcnow() + ttl))
+    db.add(AuthToken(user_id=user.id, purpose=purpose, token_hash=_hash(token), expires_at=utcnow() + ttl, **fields))
     return token
 
 
-async def _consume(db: AsyncSession, token: str, purpose: str) -> AppUser:
+async def _consume_row(db: AsyncSession, token: str, purpose: str) -> AuthToken:
     row = await db.scalar(select(AuthToken).where(AuthToken.token_hash == _hash(token), AuthToken.purpose == purpose))
     if row is None or row.used_at is not None or aware(row.expires_at) <= utcnow():
         raise ServiceError("invalid_token", "this link is invalid or has expired; request a new one", 400)
     row.used_at = utcnow()
+    return row
+
+
+async def _consume(db: AsyncSession, token: str, purpose: str) -> AppUser:
+    row = await _consume_row(db, token, purpose)
     user = await db.get(AppUser, row.user_id)
     assert user is not None
     return user
@@ -110,7 +118,7 @@ async def _verification_mail(db: AsyncSession, settings: Settings, sender: Email
 
 
 async def register(db: AsyncSession, settings: Settings, sender: EmailSender, *, email: str, password: str,
-                   full_name: str | None, consent: bool) -> Delivery:
+                   full_name: str | None, consent: bool, account_type: str = AccountType.SEEKER) -> Delivery:
     if not consent:
         raise ServiceError("consent_required", "accept the terms and privacy notice to create an account", 422)
     email = normalize_email(email)
@@ -135,8 +143,10 @@ async def register(db: AsyncSession, settings: Settings, sender: EmailSender, *,
         if existing.status == UserStatus.PENDING:
             return await _verification_mail(db, settings, sender, existing)
         return Delivery(sender.configured, None)
+    if account_type not in {t.value for t in AccountType}:
+        raise ServiceError("invalid_account_type", "choose seeker or employer", 422)
     user = AppUser(email=email, full_name=(full_name or "").strip()[:200] or None, password_hash=hash_password(password),
-                   role=Role.SUPERADMIN if is_superadmin else Role.USER,
+                   role=Role.SUPERADMIN if is_superadmin else Role.USER, account_type=account_type,
                    status=UserStatus.PENDING if verify else UserStatus.ACTIVE, consent_at=utcnow())
     db.add(user)
     await db.flush()
@@ -276,6 +286,9 @@ async def delete_account(db: AsyncSession, user: AppUser) -> None:
     """Removes the user and every row they own. Files are removed by the caller after commit."""
     if user.role == Role.SUPERADMIN:
         raise ServiceError("forbidden", "the superadmin account cannot be deleted from the app", 403)
+    from .organizations import release_memberships
+
+    await release_memberships(db, user)  # refuses if an organisation would be left without an owner
     # Children with RESTRICT references go first, in dependency order; the rest cascade with the user.
     mine = user.id
     app_ids = select(Application.id).where(Application.user_id == mine)

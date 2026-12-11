@@ -5,6 +5,7 @@ import {
   Bird,
   Bot,
   Briefcase,
+  Building2,
   ClipboardCheck,
   FileText,
   Gauge,
@@ -65,6 +66,9 @@ const SECTIONS: { title: string; items: Item[] }[] = [
     ],
   },
 ];
+
+// Employers (and anyone who has joined an organisation) get a Hiring section.
+const HIRING: Item[] = [{ to: "/organization", label: "Organisation", icon: Building2 }];
 
 const ADMIN: Item[] = [
   { to: "/admin", label: "Overview", icon: BarChart3, end: true },
@@ -195,6 +199,16 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
               </ul>
             </div>
           ))}
+          {user.account_type === "employer" && (
+            <div className="mb-4">
+              <p className="px-3 pb-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">Hiring</p>
+              <ul className="space-y-0.5">
+                {HIRING.map((item) => (
+                  <NavItem key={item.to} item={item} onClick={close} />
+                ))}
+              </ul>
+            </div>
+          )}
           {isAdmin(user) && (
             <div className="mb-4">
               <p className="flex items-center gap-1.5 px-3 pb-1.5 text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">

@@ -1,5 +1,6 @@
 from .base import Base, aware, create_engine, create_sessionmaker, utcnow
 from .models import (
+    AccountType,
     ApiToken,
     Application,
     ApplicationAnswer,
@@ -22,6 +23,10 @@ from .models import (
     JobSource,
     JobStatus,
     NotificationOutbox,
+    Organization,
+    OrgMember,
+    OrgMemberStatus,
+    OrgRole,
     Outcome,
     PlatformSetting,
     RecruiterContact,
@@ -34,9 +39,11 @@ from .models import (
     UserProfile,
     UserSession,
     UserStatus,
+    VerificationMethod,
 )
 
 __all__ = [
+    "AccountType",
     "ApiToken",
     "Application",
     "ApplicationAnswer",
@@ -60,6 +67,10 @@ __all__ = [
     "JobSource",
     "JobStatus",
     "NotificationOutbox",
+    "Organization",
+    "OrgMember",
+    "OrgMemberStatus",
+    "OrgRole",
     "Outcome",
     "PlatformSetting",
     "RecruiterContact",
@@ -72,6 +83,7 @@ __all__ = [
     "UserProfile",
     "UserSession",
     "UserStatus",
+    "VerificationMethod",
     "aware",
     "create_engine",
     "create_sessionmaker",

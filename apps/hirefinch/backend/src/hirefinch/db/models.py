@@ -22,6 +22,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -82,6 +83,29 @@ class UserStatus(StrEnum):
     DISABLED = "disabled"
 
 
+class AccountType(StrEnum):
+    """What the person came for. A person may be both: an employer can still search for jobs."""
+
+    SEEKER = "seeker"
+    EMPLOYER = "employer"
+
+
+class OrgRole(StrEnum):
+    OWNER = "owner"  # everything, including roles of other owners and admins
+    ADMIN = "admin"  # company profile, verification, recruiters
+    RECRUITER = "recruiter"  # reads the organisation; posts jobs in a later phase
+
+
+class OrgMemberStatus(StrEnum):
+    INVITED = "invited"
+    ACTIVE = "active"
+
+
+class VerificationMethod(StrEnum):
+    WORK_EMAIL = "work_email"
+    DNS_TXT = "dns_txt"
+
+
 class AppUser(Base):
     """An account. Passwords are stored as scrypt hashes; ``password_hash`` is empty until set."""
 
@@ -108,6 +132,7 @@ class AppUser(Base):
     google_sub: Mapped[str | None] = mapped_column(String(64), unique=True)
     # Retention: when the inactivity warning went out (cleared on the next sign-in).
     retention_warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    account_type: Mapped[str] = mapped_column(String(16), default=AccountType.SEEKER, server_default=AccountType.SEEKER.value)
 
 
 class UserSession(Base):
@@ -125,17 +150,21 @@ class UserSession(Base):
 
 
 class AuthToken(Base):
-    """Single-use email verification and password-reset tokens (hashed)."""
+    """Single-use email tokens (hashed): account verification, password reset and, for ``verify_org``,
+    proof that the requester controls a work email at an organisation's domain."""
 
     __tablename__ = "auth_token"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
-    purpose: Mapped[str] = mapped_column(String(24))  # verify_email | reset_password
+    purpose: Mapped[str] = mapped_column(String(24))  # verify_email | reset_password | verify_org
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = _ts()
+    # verify_org only: which organisation, and the work address the link was sent to.
+    organization_id: Mapped[int | None] = mapped_column(ForeignKey("organization.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str | None] = mapped_column(String(320))
 
 
 class UserIntegration(Base):
@@ -630,3 +659,51 @@ class ApiToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+# ---------------------------------------------------------------- employers (organisations and members)
+
+
+class Organization(Base):
+    """A company page. Anyone may create one; it counts as an employer only once ``verified_at`` is set.
+    A domain may belong to many unverified organisations but to only one verified one, so a squatter
+    cannot block the real company."""
+
+    __tablename__ = "organization"
+    __table_args__ = (
+        Index("uq_organization_verified_domain", "domain", unique=True,
+              sqlite_where=text("verified_at IS NOT NULL"), postgresql_where=text("verified_at IS NOT NULL")),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200))
+    domain: Mapped[str] = mapped_column(String(253), index=True)  # lower case, no scheme, no "www."
+    website: Mapped[str | None] = mapped_column(String(500))
+    logo_url: Mapped[str | None] = mapped_column(String(500))
+    size: Mapped[str | None] = mapped_column(String(16))  # 1-10 | 11-50 | ... | 5001+
+    industry: Mapped[str | None] = mapped_column(String(100))
+    hq_country: Mapped[str | None] = mapped_column(String(2))  # ISO 3166-1 alpha-2
+    verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    verification_method: Mapped[str | None] = mapped_column(String(16))  # work_email | dns_txt
+    verified_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts(onupdate=utcnow)
+
+
+class OrgMember(Base):
+    """A seat in an organisation. An invitation is a row with ``status = invited`` and the invited
+    address; ``user_id`` is filled in when a signed-in account with that verified address accepts."""
+
+    __tablename__ = "org_member"
+    __table_args__ = (UniqueConstraint("organization_id", "email"), UniqueConstraint("organization_id", "user_id"))
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    organization_id: Mapped[int] = mapped_column(ForeignKey("organization.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    email: Mapped[str] = mapped_column(String(320), index=True)
+    role: Mapped[str] = mapped_column(String(16), default=OrgRole.RECRUITER)
+    status: Mapped[str] = mapped_column(String(16), default=OrgMemberStatus.INVITED)
+    invited_by_id: Mapped[int | None] = mapped_column(ForeignKey("app_user.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = _ts()
+    joined_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

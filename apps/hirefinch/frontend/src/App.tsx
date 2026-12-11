@@ -16,6 +16,7 @@ import { DashboardPage } from "./pages/Dashboard";
 import { IntegrationsPage } from "./pages/Integrations";
 import { JobDetailPage } from "./pages/JobDetail";
 import { JobsPage } from "./pages/Jobs";
+import { OrganizationPage, OrganizationVerifyPage } from "./pages/Organization";
 import { OutreachPage } from "./pages/Outreach";
 import { ProfilePage } from "./pages/Profile";
 import { QueuePage } from "./pages/Queue";
@@ -102,6 +103,8 @@ export function App() {
                 <Route path="automation" element={<AutomationPage />} />
                 <Route path="audit" element={<AuditPage />} />
                 <Route path="account" element={<AccountPage />} />
+                <Route path="organization" element={<OrganizationPage />} />
+                <Route path="organization/verify" element={<OrganizationVerifyPage />} />
                 {isAdmin(user) && (
                   <>
                     <Route path="admin" element={<AdminOverviewPage />} />
