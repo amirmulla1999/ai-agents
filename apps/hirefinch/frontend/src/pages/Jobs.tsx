@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, qs } from "../api/client";
 import type { JobList, Source } from "../api/types";
 import { FILTER_KEYS, JobFilters, type FilterKey, type FilterValues } from "../components/JobFilters";
+import { SavedSearches } from "../components/SavedSearches";
 import {
   Alert,
   Badge,
@@ -86,6 +87,7 @@ export function JobsPage() {
         onChange={update}
         onClear={() => setParams({}, { replace: true })}
       />
+      <SavedSearches values={values} onApply={(filters) => setParams(filters, { replace: true })} />
 
       {jobs.isLoading ? (
         <Loading />

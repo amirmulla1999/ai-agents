@@ -198,6 +198,7 @@ function PolicyForm({ a }: { a: Automation }) {
             <TextInput value={p.timezone} onChange={(e) => setP({ ...p, timezone: e.target.value })} />
           </Field>
           {num("max_bullets_older_roles", "Bullet points per older job on tailored resumes", undefined, { min: 1, max: 12 })}
+          {num("follow_up_days", "Remind me to follow up after (days)", "If an application has no answer by then. 0 turns reminders off", { min: 0, max: 60 })}
         </div>
       </details>
 

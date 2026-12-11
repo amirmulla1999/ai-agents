@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api } from "../api/client";
 import { InterviewPrep } from "../components/InterviewPrep";
+import { OfferCard } from "../components/OfferCard";
 import { JobSkillGaps, SkillAnswer, useJobSkillGaps } from "../components/SkillGaps";
 import type { Contact, Criterion, JobDetail } from "../api/types";
 import {
@@ -228,6 +229,7 @@ export function JobDetailPage() {
                 <p className="text-sm text-slate-600">Not evaluated yet. Upload a master resume in Profile, then choose Evaluate match.</p>
               </Card>
             )}
+            <OfferCard jobId={job.id} status={job.status} />
             <InterviewPrep jobId={job.id} interviewing={job.status === "interview_scheduled"} />
             <Card title="Job description">
               <Description text={job.description} />
@@ -329,7 +331,7 @@ function Row({ label, value }: { label: string; value: string | null | undefined
 }
 
 const PREPARED = ["awaiting_approval", "ready_to_apply", "needs_manual", "application_failed"];
-const DONE = ["applied", "recruiter_contacted", "interview_scheduled", "application_in_progress"];
+const DONE = ["applied", "recruiter_contacted", "interview_scheduled", "offer", "accepted", "application_in_progress"];
 
 function ApplyBox({ job, busy, onApply }: { job: JobDetail; busy: boolean; onApply: () => void }) {
   // Before tailoring, a quick check on required skills the resume doesn't show: a skill you confirm
@@ -391,6 +393,14 @@ function StatusMenu({ current, onSet, busy }: { current: string; onSet: (s: stri
   const options =
     current === "withdrawn"
       ? [["match_evaluated", "Restore (undo dismissal)"]]
+      : current === "offer"
+      ? [
+          ["accepted", "Offer accepted"],
+          ["withdrawn", "Declined the offer"],
+          ["rejected", "Offer withdrawn by employer"],
+        ]
+      : current === "accepted"
+      ? [["withdrawn", "Changed my mind"]]
       : [
           ["interview_scheduled", "Interview scheduled"],
           ["rejected", "Rejected"],

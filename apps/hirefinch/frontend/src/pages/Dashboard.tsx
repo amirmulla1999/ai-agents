@@ -3,6 +3,7 @@ import { AlertCircle, ArrowRight, Briefcase, CalendarCheck, ClipboardCheck, File
 import { Link, useNavigate } from "react-router";
 import { useMe } from "../auth";
 import { api } from "../api/client";
+import { FollowUps } from "../components/FollowUps";
 import { TopSkillGaps } from "../components/SkillGaps";
 import type { Dashboard, RunReport } from "../api/types";
 import { Alert, Badge, Button, Card, ErrorText, Loading, PageHeader, cx, formatDate, useAction } from "../components/ui";
@@ -151,6 +152,7 @@ export function DashboardPage() {
           })}
         </div>
 
+        <FollowUps />
         <TopSkillGaps />
 
         <div className="grid gap-4 lg:grid-cols-2">

@@ -25,10 +25,15 @@ log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 6
 
 
+# Notifications with a switch of their own (the follow-up interval, a saved search's alert toggle, an offer
+# you entered), so they are not in the general notify list a person may have saved before they existed.
+OWN_SWITCH = frozenset({"follow_up", "offer_deadline", "saved_search"})
+
+
 async def enqueue(db: AsyncSession, user_id: int, kind: str, dedupe_key: str, subject: str, body: str,
                   attachments: list[Attachment] | None = None) -> NotificationOutbox | None:
     policy = (await get_policy_state(db, user_id)).policy
-    if kind not in policy.notify:
+    if kind not in policy.notify and kind not in OWN_SWITCH:
         return None
     mine = (NotificationOutbox.user_id == user_id, NotificationOutbox.dedupe_key == dedupe_key[:200])
     existing = await db.scalar(select(NotificationOutbox).where(*mine))

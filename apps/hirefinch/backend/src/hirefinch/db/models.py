@@ -51,6 +51,8 @@ class JobStatus(StrEnum):
     EXPIRED = "expired"
     APPLICATION_FAILED = "application_failed"
     NEEDS_MANUAL = "needs_manual"
+    OFFER = "offer"
+    ACCEPTED = "accepted"
 
 
 class Outcome(StrEnum):
@@ -365,6 +367,55 @@ class InterviewPrep(Base):
     content: Mapped[dict[str, Any]] = mapped_column(default=dict)
     used_llm: Mapped[bool] = mapped_column(Boolean, default=False)
     created_at: Mapped[datetime] = _ts()
+
+
+class SavedSearch(Base):
+    """Job filters saved under a name. With ``notify``, new matches are emailed at most once a day."""
+
+    __tablename__ = "saved_search"
+    __table_args__ = (UniqueConstraint("user_id", "name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    name: Mapped[str] = mapped_column(String(80))
+    filters: Mapped[dict[str, Any]] = mapped_column(default=dict)
+    notify: Mapped[bool] = mapped_column(Boolean, default=False)
+    seen_job_id: Mapped[int] = mapped_column(Integer, default=0)  # jobs above this id are new to the search
+    notified_on: Mapped[date | None] = mapped_column(Date)
+    created_at: Mapped[datetime] = _ts()
+
+
+class FollowUp(Base):
+    """A reminder to follow up on an application nobody has answered. One per job, so it is never
+    created twice; snoozing moves ``due_at``, dismissing ends it."""
+
+    __tablename__ = "follow_up"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_posting.id", ondelete="CASCADE"), unique=True)
+    due_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reminded_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    dismissed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = _ts()
+
+
+class JobOffer(Base):
+    """The offer for a job, as the person entered it, with a reminder before the deadline."""
+
+    __tablename__ = "job_offer"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("app_user.id", ondelete="CASCADE"), index=True)
+    job_id: Mapped[int] = mapped_column(ForeignKey("job_posting.id", ondelete="CASCADE"), unique=True)
+    pay: Mapped[float | None] = mapped_column(Float)
+    currency: Mapped[str | None] = mapped_column(String(3))
+    period: Mapped[str] = mapped_column(String(8), default="year")  # year | month | hour
+    deadline: Mapped[date | None] = mapped_column(Date)
+    notes: Mapped[str | None] = mapped_column(Text)
+    reminded_for: Mapped[date | None] = mapped_column(Date)  # the deadline last reminded about
+    created_at: Mapped[datetime] = _ts()
+    updated_at: Mapped[datetime] = _ts(onupdate=utcnow)
 
 
 class ResumeTailoringRun(Base):

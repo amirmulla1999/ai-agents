@@ -178,7 +178,7 @@ export function outcomeTone(outcome: Outcome): Tone {
 }
 
 export function statusTone(status: string): Tone {
-  if (["applied", "recruiter_contacted", "interview_scheduled"].includes(status)) return "green";
+  if (["applied", "recruiter_contacted", "interview_scheduled", "offer", "accepted"].includes(status)) return "green";
   if (["application_failed", "needs_manual", "rejected"].includes(status)) return "red";
   if (["awaiting_approval", "resume_ready", "ready_to_apply"].includes(status)) return "amber";
   if (["shortlisted", "resume_pending", "application_in_progress"].includes(status)) return "indigo";
@@ -203,6 +203,8 @@ export const STATUS_LABELS: Record<string, string> = {
   expired: "Expired",
   application_failed: "Application failed",
   needs_manual: "Apply on employer site",
+  offer: "Offer",
+  accepted: "Offer accepted",
 };
 
 export const statusLabel = (status: string) => STATUS_LABELS[status] ?? status.replaceAll("_", " ");

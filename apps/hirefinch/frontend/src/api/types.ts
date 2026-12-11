@@ -21,6 +21,8 @@ export const JOB_STATUSES = [
   "expired",
   "application_failed",
   "needs_manual",
+  "offer",
+  "accepted",
 ] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
@@ -542,6 +544,7 @@ export interface AutomationPolicy {
   auto_review_minutes: number;
   discovery_hours: string;
   max_bullets_older_roles: number;
+  follow_up_days: number;
   notify: string[];
 }
 

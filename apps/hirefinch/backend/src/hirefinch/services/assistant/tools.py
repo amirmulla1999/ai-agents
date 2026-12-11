@@ -320,7 +320,8 @@ async def _blockers(ctx: Ctx, app: Application) -> list[str]:
 
 async def apply(ctx: Ctx, a: JobArgs) -> ToolOutput:
     job = await _job(ctx, a.job_id)
-    if job.status in (JobStatus.APPLIED, JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.APPLICATION_IN_PROGRESS):
+    if job.status in (JobStatus.APPLIED, JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.OFFER,
+                      JobStatus.ACCEPTED, JobStatus.APPLICATION_IN_PROGRESS):
         return ToolOutput(f"You've already applied to job #{job.id}.")
     app = await _ensure_application(ctx, job)
     if job.status == JobStatus.READY_TO_APPLY:  # approved or scheduled automatic: offer to send now

@@ -21,6 +21,7 @@ from .db import AppUser, JobPosting, JobStatus, ScheduledTask, UserStatus, aware
 from .notifications.outbox import process_outbox
 from .runtime import Runtime, UserRuntime
 from .services.audit import record
+from .services import reminders
 from .services.notify import enqueue_daily_summary
 from .services.settings_store import get_policy_state
 from .workflow.pipeline import dispatch_due, run_discovery
@@ -28,7 +29,7 @@ from .workflow.states import TRANSITIONS, transition
 
 log = logging.getLogger(__name__)
 
-DEFAULT_TASKS = {"discovery": 15, "outbox": 2, "digest": 30, "reconcile": 60, "retention": 1440}
+DEFAULT_TASKS = {"discovery": 15, "outbox": 2, "digest": 30, "reconcile": 60, "retention": 1440, "reminders": 60}
 LEASE = timedelta(minutes=30)
 RECOVERY_GRACE = timedelta(minutes=15)  # longer than any submission takes
 RENEW_EVERY = LEASE / 3  # a long run keeps its lease, so another instance never starts the same task
@@ -105,7 +106,7 @@ async def _reconcile(rt: Runtime) -> str:
 
 
 async def run_task(rt: Runtime, key: str) -> str:
-    per_user = {"discovery": _discovery, "outbox": _outbox, "digest": _digest}
+    per_user = {"discovery": _discovery, "outbox": _outbox, "digest": _digest, "reminders": reminders.run}
     if key == "outbox":
         await _recover_stale_submissions(rt)
     if key in per_user:

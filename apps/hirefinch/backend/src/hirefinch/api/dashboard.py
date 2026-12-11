@@ -35,10 +35,12 @@ FUNNEL = (
     ("evaluated", None),
     ("shortlisted", (JobStatus.SHORTLISTED, JobStatus.RESUME_PENDING, JobStatus.RESUME_READY, JobStatus.AWAITING_APPROVAL,
                      JobStatus.READY_TO_APPLY, JobStatus.APPLICATION_IN_PROGRESS, JobStatus.APPLIED,
-                     JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.REJECTED,
-                     JobStatus.APPLICATION_FAILED, JobStatus.NEEDS_MANUAL)),
-    ("applied", (JobStatus.APPLIED, JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.REJECTED)),
-    ("interview", (JobStatus.INTERVIEW_SCHEDULED,)),
+                     JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.OFFER, JobStatus.ACCEPTED,
+                     JobStatus.REJECTED, JobStatus.APPLICATION_FAILED, JobStatus.NEEDS_MANUAL)),
+    ("applied", (JobStatus.APPLIED, JobStatus.RECRUITER_CONTACTED, JobStatus.INTERVIEW_SCHEDULED, JobStatus.OFFER,
+                 JobStatus.ACCEPTED, JobStatus.REJECTED)),
+    ("interview", (JobStatus.INTERVIEW_SCHEDULED, JobStatus.OFFER, JobStatus.ACCEPTED)),
+    ("offer", (JobStatus.OFFER, JobStatus.ACCEPTED)),
 )
 
 

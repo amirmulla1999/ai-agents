@@ -356,6 +356,7 @@ class AutomationPolicy(Strict):
     auto_review_minutes: int = Field(default=60, ge=0, le=1440)  # time to look and cancel before it goes out
     discovery_hours: str = "06:00-22:00"
     max_bullets_older_roles: int = Field(default=4, ge=1, le=12)
+    follow_up_days: int = Field(default=7, ge=0, le=60)  # remind to follow up on an unanswered application; 0: never
     notify: list[str] = Field(default_factory=lambda: list(NOTIFY_KINDS))
 
     @field_validator("timezone")

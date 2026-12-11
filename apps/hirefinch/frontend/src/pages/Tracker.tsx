@@ -21,6 +21,7 @@ export function TrackerPage() {
   const counts = {
     sent: all.filter(sent).length,
     interviewing: all.filter((a) => a.job_status === "interview_scheduled").length,
+    offers: all.filter((a) => a.job_status === "offer" || a.job_status === "accepted").length,
     rejected: all.filter((a) => a.job_status === "rejected").length,
     waiting: all.filter((a) => !sent(a)).length,
   };
@@ -42,11 +43,12 @@ export function TrackerPage() {
         }
       />
       {all.length > 0 && (
-        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
           {(
             [
               ["Applied", counts.sent, "text-indigo-700"],
               ["Interviewing", counts.interviewing, "text-emerald-700"],
+              ["Offers", counts.offers, "text-teal-700"],
               ["Rejected", counts.rejected, "text-slate-700"],
               ["Not sent yet", counts.waiting, "text-amber-700"],
             ] as const
