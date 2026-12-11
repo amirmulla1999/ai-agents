@@ -224,6 +224,7 @@ class Profile(Strict):
 
 
 WorkMode = Literal["remote", "hybrid", "onsite"]
+SalaryPeriod = Literal["year", "month", "day", "hour"]
 
 
 class ScoreWeights(Strict):
@@ -518,7 +519,7 @@ class RawJob(BaseModel):
     salary_min: float | None = None
     salary_max: float | None = None
     salary_currency: str | None = None
-    salary_period: Literal["year", "month", "hour"] | None = None
+    salary_period: SalaryPeriod | None = None
     apply_url: str | None = None
     apply_email: str | None = None
     recruiter_name: str | None = None
@@ -546,6 +547,11 @@ class ParsedJob(Strict):
     salary_min_lpa: float | None = None
     salary_max_lpa: float | None = None
     salary_text: str | None = None
+    # Pay as published: amounts in their own currency (ISO 4217) and period. The LPA values above are for comparison.
+    salary_min: float | None = None
+    salary_max: float | None = None
+    salary_currency: str | None = None
+    salary_period: SalaryPeriod | None = None
     education: list[str] = Field(default_factory=list)
     education_mandatory: bool = False
     certifications: list[str] = Field(default_factory=list)

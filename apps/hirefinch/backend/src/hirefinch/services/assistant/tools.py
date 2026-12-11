@@ -29,6 +29,7 @@ from ...db import (
 )
 from ...domain import Profile, RawJob, ctc_problem, plausible_lpa
 from ...errors import ServiceError
+from ...jobs.parser import job_salary_label
 from ...jobs.safety import quote_untrusted
 from ...runtime import UserRuntime
 from .. import applications as app_service
@@ -71,7 +72,7 @@ async def _job(ctx: Ctx, job_id: int) -> JobPosting:
 def _card_job(job: JobPosting, match) -> dict[str, Any]:  # noqa: ANN001
     return {"id": job.id, "title": job.title, "company": job.company, "location": job.location, "work_mode": job.work_mode,
             "url": job.url, "status": job.status, "posted_at": job.posted_at.isoformat() if job.posted_at else None,
-            "salary": job.salary_text, "score": round(match.score) if match and match.score is not None else None,
+            "salary": job_salary_label(job), "score": round(match.score) if match and match.score is not None else None,
             "band": match.band if match else None, "apply_method": job.apply_method,
             "suspicious": bool((job.flags or {}).get("suspicious") or (job.flags or {}).get("prompt_injection"))}
 

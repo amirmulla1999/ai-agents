@@ -20,7 +20,7 @@ from ..domain import ParsedJob, Preferences, RawJob
 from ..errors import ServiceError
 from ..jobs import dedupe
 from ..jobs.matching import SCORER_VERSION, evaluate
-from ..jobs.parser import parse_job
+from ..jobs.parser import parse_job, salary_from_amounts
 from ..jobs.safety import scan
 from ..net import SafeFetcher
 from ..text import canonical_url, html_to_text, normalize_company, normalize_title, sha256_text, slug
@@ -97,6 +97,12 @@ def _requirements(parsed: ParsedJob) -> list[JobRequirement]:
     return rows
 
 
+def _store_salary(job: JobPosting, parsed: ParsedJob) -> None:
+    job.salary_min_lpa, job.salary_max_lpa, job.salary_text = parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text
+    job.salary_min, job.salary_max = parsed.salary_min, parsed.salary_max
+    job.salary_currency, job.salary_period = parsed.salary_currency, parsed.salary_period
+
+
 def _apply_parse(job: JobPosting, raw: RawJob, text: str, hidden: str, parsed: ParsedJob) -> None:
     route, email = _apply_route(raw, parsed, text)
     safety = scan(text, hidden, company=raw.company, emails=[e for e in [email, *parsed.emails] if e])
@@ -105,7 +111,7 @@ def _apply_parse(job: JobPosting, raw: RawJob, text: str, hidden: str, parsed: P
     job.description_sha256 = sha256_text(text)
     job.parsed = parsed.model_dump(mode="json")
     job.work_mode = parsed.work_mode
-    job.salary_min_lpa, job.salary_max_lpa, job.salary_text = parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text
+    _store_salary(job, parsed)
     job.experience_min, job.experience_max = parsed.experience_min, parsed.experience_max
     job.apply_method, job.apply_email = route, email
     # Only web links: a "javascript:" or "data:" link from a job feed must never reach a tab or the extension.
@@ -334,9 +340,18 @@ async def rescore(db: AsyncSession, user_id: int) -> dict[str, int]:
                      description=job.description_raw, location=job.location, work_mode=job.work_mode,  # type: ignore[arg-type]
                      apply_email=job.apply_email, apply_url=job.apply_url, questions=list(job.questions or []))
         parsed = parse_job(raw, text, prefs.fx_rates_to_inr)
-        if parsed.salary_max_lpa is None and job.salary_max_lpa is not None:  # salary came from the connector
+        if parsed.salary_currency is None and job.salary_currency is not None:
+            # The salary came from the connector, not the description: keep it, at today's exchange rates.
+            kept = salary_from_amounts(job.salary_min, job.salary_max, job.salary_currency, job.salary_period,
+                                       prefs.fx_rates_to_inr, job.salary_text)
+            parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text = kept.min_lpa, kept.max_lpa, kept.text
+            parsed.salary_min, parsed.salary_max, parsed.salary_currency = kept.min, kept.max, kept.currency
+            parsed.salary_period = kept.period
+        elif parsed.salary_max_lpa is None and parsed.salary_currency is None and job.salary_max_lpa is not None:
+            # Stored before salaries kept their currency (run `hirefinch backfill-salaries`): keep the LPA values.
             parsed.salary_min_lpa, parsed.salary_max_lpa, parsed.salary_text = job.salary_min_lpa, job.salary_max_lpa, job.salary_text
         job.parsed = parsed.model_dump(mode="json")
+        _store_salary(job, parsed)
         job.requirements = _requirements(parsed)
         job.experience_min, job.experience_max = parsed.experience_min, parsed.experience_max
         match = await evaluate_job(db, job, candidate, master_id)

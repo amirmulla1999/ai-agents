@@ -1,5 +1,7 @@
 // Response and request shapes, mirroring backend/src/hirefinch/api/deps.py and domain.py.
 
+import type { SalaryPeriod } from "../salary";
+
 export type WorkMode = "remote" | "hybrid" | "onsite";
 export type Band = "high" | "good" | "review" | "low" | "disqualified";
 export type Outcome = "pending" | "confirmed" | "uncertain" | "failed";
@@ -135,6 +137,11 @@ export interface JobSummary {
   salary_text: string | null;
   salary_min_lpa: number | null;
   salary_max_lpa: number | null;
+  /** Pay as published: amounts in salary_currency (ISO 4217) per salary_period. Null for jobs not yet backfilled. */
+  salary_min: number | null;
+  salary_max: number | null;
+  salary_currency: string | null;
+  salary_period: SalaryPeriod | null;
   experience_min: number | null;
   experience_max: number | null;
   apply_method: "mock" | "email" | "manual";

@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import { InterviewPrep } from "../components/InterviewPrep";
 import { OfferCard } from "../components/OfferCard";
 import { JobSkillGaps, SkillAnswer, useJobSkillGaps } from "../components/SkillGaps";
+import { formatSalary } from "../salary";
 import type { Contact, Criterion, JobDetail } from "../api/types";
 import {
   Alert,
@@ -257,7 +258,7 @@ export function JobDetailPage() {
                 </dl>
               )}
               <dl className="mt-3 space-y-1 border-t border-slate-100 pt-3 text-sm">
-                <Row label="Salary" value={job.salary_text} />
+                <Row label="Salary" value={formatSalary(job)} />
                 <Row label="Employment" value={job.employment_type} />
                 <Row label="Posted" value={formatDate(job.posted_at)} />
                 <Row label="Deadline" value={formatDate(job.deadline)} />
