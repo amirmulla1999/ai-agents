@@ -256,7 +256,7 @@ def build_sender(settings: Settings, http: httpx.AsyncClient, box: SecretBox, ro
     except UnsafeHost as exc:
         return UnconfiguredSender(str(exc))
     return SmtpSender(config["from_address"], config["host"], int(config["port"]), config.get("username"),
-                      secrets.get("password"), bool(config.get("starttls", True)))
+                      secrets.get("password"), bool(config.get("starttls", True)), allow_private=settings.allow_private_hosts)
 
 
 def build_llm(settings: Settings, box: SecretBox, row: UserIntegration | None) -> tuple[LLMProvider | None, str | None]:

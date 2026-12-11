@@ -34,6 +34,32 @@ def ensure_public_host(host: str, *, allow_private: bool = False) -> None:
         raise UnsafeHost(f"{host} points to a private or reserved address, which is not allowed")
 
 
+def connect_public(host: str, port: int, timeout: float | None, *, allow_private: bool = False) -> socket.socket:
+    """Resolve once, refuse private or reserved answers, and connect to the address that was checked, so a DNS
+    answer that changes after ``ensure_public_host`` (DNS rebinding) cannot reach an internal service. For mail
+    clients (smtplib, imaplib); TLS is then wrapped with the host name, so certificates are still checked."""
+    try:
+        infos = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise UnsafeHost(f"cannot resolve {host}") from exc
+    if not infos:
+        raise UnsafeHost(f"cannot resolve {host}")
+    if not allow_private and not all(_public(info[4][0]) for info in infos):
+        raise UnsafeHost(f"{host} points to a private or reserved address, which is not allowed")
+    error: OSError | None = None
+    for family, kind, proto, _, address in infos:
+        sock = socket.socket(family, kind, proto)
+        try:
+            sock.settimeout(timeout)
+            sock.connect(address)
+            return sock
+        except OSError as exc:
+            sock.close()
+            error = exc
+    assert error is not None
+    raise error
+
+
 def ensure_smtp_target(host: str, port: int, *, allow_private: bool = False) -> None:
     if port not in SMTP_PORTS:
         raise UnsafeHost(f"SMTP port must be one of {sorted(SMTP_PORTS)}")

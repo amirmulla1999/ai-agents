@@ -25,7 +25,7 @@ from email.utils import parsedate_to_datetime
 from html.parser import HTMLParser
 
 from ..domain import RawJob
-from ..security.hosts import UnsafeHost, ensure_public_host
+from ..security.hosts import UnsafeHost, connect_public, ensure_public_host
 from ..net import FetchError
 from . import gmail_reader
 from .base import Connector, ConnectorAuthError, ConnectorError, FetchResult, SourceContext
@@ -173,13 +173,27 @@ def _parse_message(raw: bytes) -> tuple[str, date, str]:
     return sender, received, _html_of(message)
 
 
+class _PublicIMAP(imaplib.IMAP4_SSL):
+    """Connects only to the public address it checked (see hosts.connect_public); TLS checks the host name."""
+
+    allow_private = False
+
+    def _create_socket(self, timeout):  # noqa: ANN001, ANN202
+        try:
+            sock = connect_public(self.host, self.port, timeout, allow_private=self.allow_private)
+        except UnsafeHost as exc:
+            raise OSError(str(exc)) from exc
+        return self.ssl_context.wrap_socket(sock, server_hostname=self.host)
+
+
 def _read_mailbox(host: str, port: int, username: str, password: str, folder: str, since: date,
-                  senders: list[str]) -> tuple[list[tuple[str, date, str]], list[str]]:
+                  senders: list[str], allow_private: bool = False) -> tuple[list[tuple[str, date, str]], list[str]]:
     warnings: list[str] = []
     out: list[tuple[str, date, str]] = []
     context = ssl.create_default_context()
+    imap = type("IMAP", (_PublicIMAP,), {"allow_private": allow_private})
     try:
-        client = imaplib.IMAP4_SSL(host, port, ssl_context=context, timeout=30)
+        client = imap(host, port, ssl_context=context, timeout=30)
     except OSError as exc:
         raise ConnectorError(f"cannot connect to {host}: {exc.__class__.__name__}") from exc
     try:
@@ -242,7 +256,8 @@ class JobAlertsConnector(Connector):
         senders = [d for s in sites for d in s.senders]
         since = date.today() - timedelta(days=int(ctx.preferences.max_posting_age_days or 3))
         messages, warnings = await asyncio.to_thread(_read_mailbox, host, port, str(c["username"]), str(c["password"]),
-                                                     str(c.get("folder") or "INBOX"), since, senders)
+                                                     str(c.get("folder") or "INBOX"), since, senders,
+                                                     ctx.settings.allow_private_hosts)
         return _result(messages, warnings)
 
     async def _fetch_gmail(self, ctx: SourceContext) -> FetchResult:

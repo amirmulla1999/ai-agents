@@ -81,3 +81,64 @@ def test_the_app_client_uses_it(settings):
     rt = build_runtime(settings)
     pool = rt.http._transport._pool
     assert isinstance(pool._network_backend, PublicOnlyBackend)
+
+
+# ---------------------------------------------------------------- mail clients (smtplib, imaplib)
+
+
+def _greeting_server(line: bytes):
+    """A one-shot local TCP server that greets and closes; returns its port."""
+    import socket
+    import threading
+
+    server = socket.socket()
+    server.bind(("127.0.0.1", 0))
+    server.listen(1)
+
+    def serve() -> None:
+        conn, _ = server.accept()
+        conn.sendall(line)
+        conn.close()
+        server.close()
+
+    threading.Thread(target=serve, daemon=True).start()
+    return server.getsockname()[1]
+
+
+def test_mail_connections_refuse_private_addresses_at_connect_time(monkeypatch):
+    import socket
+
+    from hirefinch.security import hosts
+
+    calls = {"n": 0}
+    real = socket.getaddrinfo
+
+    def rebinding(host, port, *args, **kwargs):  # noqa: ANN001, ANN202
+        calls["n"] += 1
+        return real("127.0.0.1", port, *args, **kwargs)  # whatever was checked earlier, now it is loopback
+
+    monkeypatch.setattr(socket, "getaddrinfo", rebinding)
+    with pytest.raises(hosts.UnsafeHost, match="private"):
+        hosts.connect_public("smtp.example.com", 587, 5)
+    assert calls["n"] == 1
+
+    from hirefinch.notifications.email import _public_smtp
+
+    plain, _ = _public_smtp(False)
+    with pytest.raises(OSError, match="private"):
+        plain("smtp.example.com", 587, timeout=5)
+
+    from hirefinch.connectors.job_alerts import _PublicIMAP
+
+    with pytest.raises(OSError, match="private"):
+        _PublicIMAP("imap.example.com", 993, timeout=5)
+
+
+def test_mail_connections_work_when_private_hosts_are_allowed():
+    from hirefinch.notifications.email import _public_smtp
+
+    port = _greeting_server(b"220 test ESMTP\r\n")
+    plain, _ = _public_smtp(True)
+    server = plain("127.0.0.1", port, timeout=5)
+    assert server.sock is not None
+    server.close()

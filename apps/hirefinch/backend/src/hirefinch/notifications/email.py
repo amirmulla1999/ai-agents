@@ -150,18 +150,19 @@ class SmtpSender(EmailSender):
     delivers = True
 
     def __init__(self, sender: str, host: str, port: int, username: str | None, password: str | None,
-                 starttls: bool, timeout: float = 30) -> None:
+                 starttls: bool, timeout: float = 30, *, allow_private: bool = False) -> None:
         super().__init__(sender)
         self.host, self.port, self.username, self.password = host, port, username, password
-        self.starttls, self.timeout = starttls, timeout
+        self.starttls, self.timeout, self.allow_private = starttls, timeout, allow_private
 
     def _blocking_send(self, msg: EmailMessage) -> str:
         context = ssl.create_default_context()
         try:
+            plain, tls = _public_smtp(self.allow_private)
             if self.port == 465:
-                server: smtplib.SMTP = smtplib.SMTP_SSL(self.host, self.port, timeout=self.timeout, context=context)
+                server: smtplib.SMTP = tls(self.host, self.port, timeout=self.timeout, context=context)
             else:
-                server = smtplib.SMTP(self.host, self.port, timeout=self.timeout)
+                server = plain(self.host, self.port, timeout=self.timeout)
             with server:
                 if self.starttls and self.port != 465:
                     server.starttls(context=context)
@@ -180,6 +181,27 @@ class SmtpSender(EmailSender):
 
     async def _send(self, msg: EmailMessage, mail: OutgoingEmail) -> str:
         return await asyncio.to_thread(self._blocking_send, msg)
+
+
+def _public_smtp(allow_private: bool) -> tuple[type[smtplib.SMTP], type[smtplib.SMTP_SSL]]:
+    """smtplib classes that connect only to the public address they checked (see hosts.connect_public)."""
+    from ..security.hosts import UnsafeHost, connect_public
+
+    def open_socket(host: str, port: int, timeout: float | None):  # noqa: ANN202
+        try:
+            return connect_public(host, port, timeout, allow_private=allow_private)
+        except UnsafeHost as exc:
+            raise OSError(str(exc)) from exc
+
+    class Plain(smtplib.SMTP):
+        def _get_socket(self, host, port, timeout):  # noqa: ANN001, ANN202
+            return open_socket(host, port, timeout)
+
+    class Tls(smtplib.SMTP_SSL):
+        def _get_socket(self, host, port, timeout):  # noqa: ANN001, ANN202
+            return self.context.wrap_socket(open_socket(host, port, timeout), server_hostname=self._host)
+
+    return Plain, Tls
 
 
 class GmailApiSender(EmailSender):
