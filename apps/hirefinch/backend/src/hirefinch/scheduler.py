@@ -22,6 +22,7 @@ from .notifications.outbox import process_outbox
 from .runtime import Runtime, UserRuntime
 from .services.audit import record
 from .services import reminders
+from .services.ops_alerts import alert_admins
 from .services.notify import enqueue_daily_summary
 from .services.settings_store import get_policy_state
 from .workflow.pipeline import dispatch_due, run_discovery
@@ -181,6 +182,10 @@ async def tick(rt: Runtime) -> list[str]:
                 row.last_status, row.last_error = status, detail if status != "ok" else None
                 if status != "ok":
                     await record(db, None, "scheduler.failed", f"{task.key}: {detail}", actor="scheduler", level="error")
+                    await alert_admins(db, f"task-{task.key}", f"HireFinch: scheduled task '{task.key}' {status}",
+                                       f"The '{task.key}' task ended as {status} at {utcnow():%Y-%m-%d %H:%M} UTC.\n\n"
+                                       f"{detail}\n\nSee Admin → Activity log for details. You get at most one "
+                                       "email a day per task.")
             await db.commit()
         ran.append(f"{task.key}: {detail}")
     return ran

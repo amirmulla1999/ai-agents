@@ -27,7 +27,7 @@ MAX_ATTEMPTS = 6
 
 # Notifications with a switch of their own (the follow-up interval, a saved search's alert toggle, an offer
 # you entered), so they are not in the general notify list a person may have saved before they existed.
-OWN_SWITCH = frozenset({"follow_up", "offer_deadline", "saved_search"})
+OWN_SWITCH = frozenset({"follow_up", "offer_deadline", "saved_search", "ops_alert"})
 
 
 async def enqueue(db: AsyncSession, user_id: int, kind: str, dedupe_key: str, subject: str, body: str,

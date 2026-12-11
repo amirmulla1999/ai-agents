@@ -114,3 +114,19 @@ async def test_the_memory_limiter_forgets_old_visitors(monkeypatch):
     await asyncio.sleep(0.01)
     await limiter.hit("login:fresh", 5, 60)  # the fifth call sweeps
     assert set(limiter._hits) == {"login:fresh"}
+
+
+async def test_a_failed_task_emails_the_administrators_once_a_day(runtime, user_id, monkeypatch):
+    from hirefinch.db import NotificationOutbox
+
+    async def broken(rt, key):  # noqa: ANN001, ANN202
+        raise RuntimeError("database is locked")
+
+    monkeypatch.setattr(scheduler, "run_task", broken)
+    for _ in range(2):
+        await _due(runtime, "reconcile")
+        await scheduler.tick(runtime)
+    async with runtime.sessionmaker() as db:
+        mails = (await db.scalars(select(NotificationOutbox).where(NotificationOutbox.kind == "ops_alert"))).all()
+    assert len(mails) == 1 and mails[0].user_id == user_id  # the superadmin, once
+    assert "reconcile" in mails[0].subject and "database is locked" in mails[0].body

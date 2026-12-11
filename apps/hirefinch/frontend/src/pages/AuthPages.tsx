@@ -396,6 +396,10 @@ export function PrivacyPage() {
           <p className="mt-1">Emails are sent through the email account you connect. If you connect an AI provider and turn it on, resume and job text are sent to that provider to reword summaries and emails.</p>
         </section>
         <section>
+          <h3 className="font-semibold text-slate-900">Getting a copy of your data</h3>
+          <p className="mt-1">Account → Your data → Download my data gives you everything stored about you, with your resume files, in one zip.</p>
+        </section>
+        <section>
           <h3 className="font-semibold text-slate-900">Deleting your data</h3>
           <p className="mt-1">Account → Delete account removes your account and everything in it, including uploaded and generated files. It cannot be undone.</p>
         </section>

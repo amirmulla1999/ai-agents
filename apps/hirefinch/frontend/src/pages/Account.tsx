@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import type { TwoFactorSetup } from "../api/types";
 import { useMe } from "../auth";
 import { AIUsage } from "../components/AIUsage";
+import { DataExport } from "../components/DataExport";
 import { ExtensionKeys } from "../components/ExtensionKeys";
 import { Alert, Badge, Button, Card, ErrorText, Field, PageHeader, TextInput, formatDate, useAction } from "../components/ui";
 import { BRAND } from "../brand";
@@ -42,6 +43,7 @@ export function AccountPage() {
         <ChangePassword />
         <ExtensionKeys />
         <AIUsage />
+        <DataExport />
         <DeleteAccount isSuperadmin={me.role === "superadmin"} />
       </div>
     </>
