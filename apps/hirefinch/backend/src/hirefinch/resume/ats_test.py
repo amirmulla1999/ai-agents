@@ -25,6 +25,7 @@ from .render import render_resume
 from .validator import ValidationReport, validate_files
 
 _WORD = re.compile(r"[a-z0-9+#]+")
+_FILLER = re.compile(r"(?i)\b(?:in|of|and|from|at|with|the)\b")
 
 
 def _norm(text: str | None) -> str:
@@ -104,9 +105,11 @@ def compare(source: ResumeDocument, read: ResumeDocument) -> list[dict]:
     for skill in sorted(wanted):
         fact(f"Skill {skill}", skill in found, "not read from the Skills section")
 
-    read_education = " ".join(read.education)
-    for line in source.education:
-        fact(f"Education “{line[:50]}”", _same_text(line, read_education), "not found")
+    # A line read back into fields prints with separators instead of linking words ("Diploma in French"
+    # comes back as "Diploma, French"), so those words do not count.
+    read_education = " ".join(read.education_lines())
+    for line in source.education_lines():
+        fact(f"Education “{line[:50]}”", _same_text(_FILLER.sub(" ", line), read_education), "not found")
     return facts
 
 

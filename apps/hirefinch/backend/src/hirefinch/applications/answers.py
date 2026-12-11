@@ -12,7 +12,7 @@ import re
 from dataclasses import dataclass
 
 from ..candidate import CandidateProfile
-from ..domain import Profile, plausible_lpa
+from ..domain import Profile, highest_education, plausible_lpa
 from ..skills import extract_skills
 from ..text import normalize
 
@@ -150,7 +150,7 @@ def prepare_answer(question: str, profile: Profile, candidate: CandidateProfile,
         return known(_yes(common.managed_team)) if common.managed_team is not None else ask(
             "set whether you have managed a team in Profile → Common questions")
     if category == "education":
-        value = common.highest_education or (candidate.resume.education[0] if candidate.resume and candidate.resume.education else None)
+        value = common.highest_education or (highest_education(candidate.resume.education) if candidate.resume else None)
         return known(value, "resume") if value else ask("no education on record")
     if category == "how_heard":
         return known(common.how_did_you_hear) if common.how_did_you_hear else ask("set how you usually find jobs in Profile")

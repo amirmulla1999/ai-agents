@@ -384,6 +384,28 @@ export interface Bullet {
   text: string;
 }
 
+export type EducationLevel = "doctorate" | "masters" | "bachelors" | "diploma" | "class_12" | "class_10";
+export type ScoreScale = "cgpa_10" | "cgpa_4" | "percent";
+
+/** One qualification. `raw` is the text as written; an entry with no fields set prints it unchanged. */
+export interface EducationEntry {
+  id: string;
+  level: EducationLevel | null;
+  degree: string | null;
+  field: string | null;
+  institution: string | null;
+  location: string | null;
+  board: string | null;
+  start: string | null;
+  end: string | null;
+  is_current: boolean;
+  date_text: string;
+  score: number | null;
+  scale: ScoreScale | null;
+  details: string[];
+  raw: string;
+}
+
 export interface ResumeDocument {
   contact: { name: string; headline: string | null; email: string | null; phone: string | null; location: string | null; links: string[] };
   summary: string;
@@ -401,7 +423,7 @@ export interface ResumeDocument {
     bullets: Bullet[];
   }[];
   projects: { id: string; name: string; subtitle: string | null; technologies: string[]; bullets: Bullet[] }[];
-  education: string[];
+  education: EducationEntry[];
   certifications: string[];
   extra_sections: { title: string; lines: string[] }[];
   warnings: string[];

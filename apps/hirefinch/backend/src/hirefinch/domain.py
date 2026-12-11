@@ -471,6 +471,106 @@ class ExtraSection(Strict):
     lines: list[str]
 
 
+EducationLevel = Literal["doctorate", "masters", "bachelors", "diploma", "class_12", "class_10"]
+ScoreScale = Literal["cgpa_10", "cgpa_4", "percent"]
+EDUCATION_LEVEL_RANK: dict[str, int] = {"class_10": 1, "class_12": 2, "diploma": 3, "bachelors": 4, "masters": 5,
+                                        "doctorate": 6}
+_SCALE_MAX = {"cgpa_10": 10.0, "cgpa_4": 4.0, "percent": 100.0}
+_SCHOOL_LABEL = {"class_10": "Class X", "class_12": "Class XII"}
+
+
+class EducationEntry(Strict):
+    """One qualification: a degree, a diploma or a school result (Indian 10th/12th with its board).
+
+    ``raw`` is the text as it was written (a parsed resume line, or an entry stored before education had
+    fields). An entry with no fields filled in prints ``raw`` unchanged; once any field is set, the line is
+    built from the fields and ``details`` (honours, coursework, anything the parser could not place)."""
+
+    id: str = ""
+    level: EducationLevel | None = None
+    degree: str | None = None  # as written: "B.Tech", "MBA", "Class XII (HSC)"
+    field: str | None = None  # field of study: "Computer Science", "Finance", "Science (PCM)"
+    institution: str | None = None
+    location: str | None = None
+    board: str | None = None  # school results: "CBSE", "ICSE", "ISC", "Maharashtra State Board"
+    start: date | None = None
+    end: date | None = None  # None with is_current=True means still studying
+    is_current: bool = False
+    date_text: str = ""
+    score: float | None = None
+    scale: ScoreScale | None = None
+    details: list[str] = Field(default_factory=list)
+    raw: str = ""
+
+    @model_validator(mode="after")
+    def _score_fits_scale(self) -> EducationEntry:
+        if self.score is not None:
+            if self.scale is None:
+                raise ValueError("a score needs a scale: CGPA out of 10, GPA out of 4, or a percentage")
+            if not 0 <= self.score <= _SCALE_MAX[self.scale]:
+                raise ValueError(f"a score on this scale must be between 0 and {_SCALE_MAX[self.scale]:g}")
+        return self
+
+    def structured(self) -> bool:
+        return any((self.level, self.degree, self.field, self.institution, self.location, self.board, self.start,
+                    self.end, self.date_text.strip(), self.score is not None))
+
+    def score_text(self) -> str:
+        if self.score is None or self.scale is None:
+            return ""
+        return {"cgpa_10": f"CGPA {self.score:g}/10", "cgpa_4": f"GPA {self.score:g}/4",
+                "percent": f"{self.score:g}%"}[self.scale]
+
+    def title(self) -> str:
+        """Degree and field, e.g. "B.Tech, Computer Science"; a school level when no degree is written."""
+        degree = (self.degree or _SCHOOL_LABEL.get(self.level or "", "")).strip()
+        return ", ".join(x for x in (degree, (self.field or "").strip()) if x)
+
+    def dates(self) -> str:
+        if self.date_text.strip():
+            return self.date_text.strip()
+        end = "Present" if self.is_current else (str(self.end.year) if self.end else "")
+        if self.start and end:
+            return f"{self.start.year} – {end}"
+        return end or (str(self.start.year) if self.start else "")
+
+    def line(self) -> str:
+        """The entry on one line, as a resume prints it."""
+        if not self.structured():
+            return " ".join(self.raw.split())
+        where = ", ".join(x.strip() for x in (self.institution, self.location) if x and x.strip())
+        parts = (self.title(), where, (self.board or "").strip(), self.dates(), self.score_text())
+        return " | ".join(p for p in parts if p)
+
+    def lines(self) -> list[str]:
+        return [x for x in (self.line(), *self.details) if x.strip()]
+
+    @classmethod
+    def coerce(cls, value: object) -> object:
+        """Read an entry stored before education had fields: a plain string becomes an entry that keeps it."""
+        return {"raw": value} if isinstance(value, str) else value
+
+
+def education_from_json(items: object) -> list[EducationEntry]:
+    """Education entries from stored JSON, old (plain strings) or new; anything unreadable is skipped."""
+    out: list[EducationEntry] = []
+    for item in items if isinstance(items, list) else []:
+        try:
+            out.append(EducationEntry.model_validate(EducationEntry.coerce(item)))
+        except ValueError:  # pydantic's ValidationError is a ValueError
+            continue
+    return out
+
+
+def highest_education(entries: list[EducationEntry]) -> str | None:
+    """The highest qualification's title ("MBA, Finance"); the first entry when none has a level."""
+    if not entries:
+        return None
+    ranked = [e for e in entries if e.level]
+    best = max(ranked, key=lambda e: EDUCATION_LEVEL_RANK[e.level or ""]) if ranked else entries[0]
+    return best.title() or best.line() or None
+
+
 class ResumeDocument(Strict):
     """Structured resume. The master is parsed once and kept; tailored versions are derived from it."""
 
@@ -479,10 +579,18 @@ class ResumeDocument(Strict):
     skills: list[SkillGroup] = Field(default_factory=list)
     experience: list[ExperienceEntry] = Field(default_factory=list)
     projects: list[ProjectEntry] = Field(default_factory=list)
-    education: list[str] = Field(default_factory=list)
+    education: list[EducationEntry] = Field(default_factory=list)
     certifications: list[str] = Field(default_factory=list)
     extra_sections: list[ExtraSection] = Field(default_factory=list)
     warnings: list[str] = Field(default_factory=list)
+
+    @field_validator("education", mode="before")
+    @classmethod
+    def _legacy_education(cls, value: object) -> object:
+        return [EducationEntry.coerce(v) for v in value] if isinstance(value, list) else value
+
+    def education_lines(self) -> list[str]:
+        return [line for e in self.education for line in e.lines()]
 
     def all_bullets(self) -> list[Bullet]:
         return [b for e in self.experience for b in e.bullets] + [b for p in self.projects for b in p.bullets]
@@ -494,7 +602,7 @@ class ResumeDocument(Strict):
             parts += [e.title, e.company] + [b.text for b in e.bullets]
         for p in self.projects:
             parts += [p.name, p.subtitle or "", " · ".join(p.technologies)] + [b.text for b in p.bullets]
-        parts += self.education + self.certifications
+        parts += self.education_lines() + self.certifications
         parts += [line for s in self.extra_sections for line in s.lines]
         return "\n".join(x for x in parts if x)
 

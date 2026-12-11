@@ -544,7 +544,9 @@ class _Parser:
             )
 
     def _education(self, body: list[Line]) -> None:
-        self.doc.education = [ln.text for ln in body]
+        from .education import parse_education  # it builds on this module's dates
+
+        self.doc.education = parse_education(body)
 
     def _certifications(self, body: list[Line]) -> None:
         self.doc.certifications = [ln.text for ln in body]

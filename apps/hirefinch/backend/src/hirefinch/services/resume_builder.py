@@ -24,7 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .. import llm_assist
 from ..config import Settings
 from ..db import ResumeMaster
-from ..domain import ResumeDocument, SkillGroup
+from ..domain import EducationEntry, ResumeDocument, SkillGroup
 from ..errors import ServiceError
 from ..resume.coaching import review
 from ..resume.render import render_resume
@@ -35,7 +35,8 @@ from ..text import resume_filename
 from .audit import record
 
 # Generous for a real resume, small enough that nobody can use the renderer as a free PDF farm.
-LIMITS = {"experience": 15, "projects": 12, "bullets": 10, "text": 400, "summary": 1200, "list": 40}
+LIMITS = {"experience": 15, "projects": 12, "bullets": 10, "text": 400, "summary": 1200, "list": 40, "education": 12,
+          "field": 160, "details": 5}
 _MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
 
 
@@ -70,14 +71,40 @@ def prepare(doc: ResumeDocument, *, limits: bool = True) -> ResumeDocument:
             raise ServiceError("bad_dates", f"{entry.title} at {entry.company}: the end date is before the start date", 422)
         if not entry.date_text.strip() and entry.start:
             entry.date_text = f"{_month(entry.start)} – {'Present' if entry.is_current else _month(entry.end)}"
-    for name in ("education", "certifications"):
-        values = [" ".join(v.split()) for v in getattr(doc, name) if v.strip()]
-        if limits and len(values) > LIMITS["list"]:
-            raise ServiceError("too_long", f"too many {name} lines", 422)
-        setattr(doc, name, values)
+    doc.education = _prepare_education(doc.education, limits=limits)
+    values = [" ".join(v.split()) for v in doc.certifications if v.strip()]
+    if limits and len(values) > LIMITS["list"]:
+        raise ServiceError("too_long", "too many certifications lines", 422)
+    doc.certifications = values
     doc.skills = [g for g in doc.skills if g.items]
     doc.warnings = []
     return doc
+
+
+def _prepare_education(entries: list[EducationEntry], *, limits: bool) -> list[EducationEntry]:
+    """Tidy each qualification's text, drop empty ones, check sizes and dates, and number them."""
+    out: list[EducationEntry] = []
+    for entry in entries[:50]:
+        for name in ("degree", "field", "institution", "location", "board"):
+            value = " ".join((getattr(entry, name) or "").split())
+            if limits and len(value) > LIMITS["field"]:
+                raise ServiceError("too_long", f"an education {name} is too long; keep it under {LIMITS['field']} characters", 422)
+            setattr(entry, name, value or None)
+        entry.raw = " ".join(entry.raw.split())
+        entry.date_text = " ".join(entry.date_text.split())
+        entry.details = [" ".join(d.split()) for d in entry.details if d.strip()][:10]
+        if limits and (len(entry.raw) > LIMITS["text"] or len(entry.date_text) > LIMITS["field"]
+                       or len(entry.details) > LIMITS["details"] or any(len(d) > LIMITS["text"] for d in entry.details)):
+            raise ServiceError("too_long", "an education entry is too long; keep it to a line or two", 422)
+        if entry.start and entry.end and entry.end < entry.start:
+            raise ServiceError("bad_dates", f"{entry.title() or entry.institution or 'education'}: the end date is before the start date", 422)
+        if entry.structured() or entry.raw or entry.details:
+            out.append(entry)
+    if limits and len(out) > LIMITS["education"]:
+        raise ServiceError("too_long", f"keep at most {LIMITS['education']} education entries", 422)
+    for n, entry in enumerate(out, start=1):
+        entry.id = entry.id or f"ed{n}"
+    return out
 
 
 def render_pdf(doc: ResumeDocument) -> bytes:

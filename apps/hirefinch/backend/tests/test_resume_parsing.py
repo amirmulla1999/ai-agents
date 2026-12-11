@@ -28,7 +28,9 @@ def test_round_trip_keeps_structure(request, fixture, resume_doc):
     assert [p.name for p in doc.projects] == [p.name for p in resume_doc.projects]
     assert doc.projects[0].technologies == ["Python", "Google ADK", "Vertex AI", "RAG"]
     assert {g.name for g in doc.skills} == {g.name for g in resume_doc.skills}
-    assert doc.education == resume_doc.education
+    # The fixture stores education the old way (a plain line); read back from the file it has fields.
+    assert [e.raw for e in doc.education] == [e.raw for e in resume_doc.education]
+    assert (doc.education[0].level, doc.education[0].institution, doc.education[0].end) == ("bachelors", "Example University", date(2022, 1, 1))
     assert doc.warnings == []
 
 
