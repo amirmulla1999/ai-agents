@@ -7,11 +7,13 @@ from __future__ import annotations
 
 import re
 
-from ..domain import ParsedJob, RawJob
+from typing import NamedTuple
+
+from ..domain import ParsedJob, RawJob, SalaryPeriod
 from ..skills import extract_domain_terms, extract_skills
 from ..text import keywords, normalize
 
-PARSER_VERSION = "jd-2"
+PARSER_VERSION = "jd-3"  # jd-3: salary kept as written (amount, currency, period) beside LPA
 
 _REQUIRED_HEADINGS = re.compile(
     r"^(requirements?|qualifications?|minimum qualifications|basic qualifications|required( skills| qualifications)?|"
@@ -55,10 +57,38 @@ _INR_RANGE = re.compile(
     r"(?:₹|inr|rs\.?)\s*(?P<a>\d{1,3}(?:,\d{2,3})+|\d{6,8})\s*(?:-|–|to)\s*(?:₹|inr|rs\.?)?\s*(?P<b>\d{1,3}(?:,\d{2,3})+|\d{6,8})",
     re.IGNORECASE,
 )
-_FOREIGN_RANGE = re.compile(
-    r"(?P<cur>\$|usd|€|eur|£|gbp)\s*(?P<a>\d{2,3}(?:,\d{3})+|\d{2,3}k)\s*(?:-|–|to)\s*(?:\$|usd|€|eur|£|gbp)?\s*(?P<b>\d{2,3}(?:,\d{3})+|\d{2,3}k)",
+# Pay in a currency other than LPA: "$120k–150k a year", "£450 - £550 per day", "EUR 4,000/month", "Up to £30 an hour".
+_CURRENCY_SIGNS = {"$": "USD", "us$": "USD", "c$": "CAD", "a$": "AUD", "s$": "SGD", "€": "EUR", "£": "GBP", "₹": "INR",
+                   "rs": "INR", "rs.": "INR"}
+_CURRENCY_CODES = ("USD", "EUR", "GBP", "INR", "CAD", "AUD", "SGD", "CHF", "AED", "NZD", "JPY", "SEK", "NOK", "DKK", "PLN")
+_CUR = r"(?:us\$|c\$|a\$|s\$|\$|€|£|₹|rs\.?(?=\s*\d)|\b(?:" + "|".join(_CURRENCY_CODES) + r")\b)"
+_AMOUNT = r"(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?:\s?[km]\b)?"
+_MONEY = re.compile(
+    rf"(?P<cur>{_CUR})\s*(?P<a>{_AMOUNT})(?:\s*(?:-|–|—|to)\s*(?:{_CUR})?\s*(?P<b>{_AMOUNT}))?",
     re.IGNORECASE,
 )
+_PERIOD_AFTER = (
+    ("hour", re.compile(r"^\W{0,3}(?:per|an|a|/|each)?\s*(?:hour|hr)\b|^\s*(?:hourly|p/?h)\b", re.I)),
+    ("day", re.compile(r"^\W{0,3}(?:per|a|/|each)?\s*day\b|^\s*(?:daily|p/?d|per diem)\b", re.I)),
+    ("month", re.compile(r"^\W{0,3}(?:per|a|/|each)?\s*(?:month|mo|mth)\b|^\s*(?:monthly|p\.?m\.?(?!\w))", re.I)),
+    ("year", re.compile(r"^\W{0,3}(?:per|a|/|each)?\s*(?:year|yr|annum)\b|^\s*(?:annually|yearly|p\.?a\.?(?!\w)|ote\b)",
+                        re.I)),
+)
+_PERIOD_BEFORE = (
+    ("hour", re.compile(r"\bhourly\b|\bper hour\b", re.I)),
+    ("day", re.compile(r"\b(?:day|daily) rate\b|\bper day\b", re.I)),
+    ("month", re.compile(r"\bmonthly\b|\bper month\b", re.I)),
+    ("year", re.compile(r"\bannual\b|\byearly\b|\bper (?:year|annum)\b|\bbase salary\b", re.I)),
+)
+_UP_TO = re.compile(r"\b(?:up ?to|max(?:imum)?|not more than)\s*$", re.I)
+_FROM = re.compile(r"\b(?:from|starting (?:at|from)|min(?:imum)?|at least)\s*$", re.I)
+_PAY_WORDS = re.compile(r"\b(salary|pay|paying|compensation|base|ctc|package|remuneration|rate|wage|earn|ote|range|"
+                        r"stipend|per annum|gross|band)\b", re.I)
+_NOT_PAY = re.compile(r"^\W{0,3}(?!(?:plus|and|with)\b)(?:[a-z-]+\s+)?(allowance|stipend for|bonus|budget|funding|raised|revenue|series [a-e]|"
+                      r"voucher|credit|reimburse\w*|equity)\b", re.I)
+_MIN_AMOUNT = {"hour": 5, "day": 40, "month": 300, "year": 3000}
+# Hours, days and months in a working year: what "per hour" etc. is multiplied by to compare with LPA.
+ANNUAL_FACTOR: dict[str, float] = {"year": 1, "month": 12, "day": 250, "hour": 2000}
 
 _DEGREE = re.compile(
     r"(?:(?i:\b(?:b\.?\s?tech|bachelor'?s?|master'?s?|m\.?\s?tech|ph\.?d|mca|bca|b\.?sc|m\.?sc)\b|\bdegree\b(?= in|\s*\())"
@@ -144,37 +174,137 @@ def _lpa(value: str) -> float:
     return float(value.replace(",", "")) / 100000
 
 
-def parse_salary(text: str, raw: RawJob | None, fx: dict[str, float]) -> tuple[float | None, float | None, str | None]:
+class Salary(NamedTuple):
+    """Published pay: as written (amounts, ISO 4217 currency, period) and as lakhs per annum for comparison.
+    The LPA values are None when the currency has no exchange rate; the written values never depend on one."""
+
+    min_lpa: float | None = None
+    max_lpa: float | None = None
+    text: str | None = None
+    min: float | None = None
+    max: float | None = None
+    currency: str | None = None
+    period: SalaryPeriod | None = None
+
+
+def _amount(value: str) -> float:
+    v = value.lower().replace(",", "").replace(" ", "")
+    if v.endswith("k"):
+        return float(v[:-1]) * 1000
+    if v.endswith("m"):
+        return float(v[:-1]) * 1_000_000
+    return float(v)
+
+
+def _short(value: float) -> str:
+    if value >= 1_000_000 and value % 10_000 == 0:
+        return f"{value / 1_000_000:g}M"
+    if value >= 10_000 and value % 100 == 0:
+        return f"{value / 1000:g}k"
+    return f"{value:,.2f}".removesuffix(".00")
+
+
+_SIGNS = {"USD": "$", "EUR": "€", "GBP": "£", "INR": "₹"}
+_PER = {"year": "a year", "month": "a month", "day": "a day", "hour": "an hour"}
+
+
+def salary_label(lo: float | None, hi: float | None, currency: str, period: str | None) -> str:
+    """Pay as people write it: "$120k–150k a year", "₹30–40 LPA", "£450–550 a day", "up to €5k a month"."""
+    sign = _SIGNS.get(currency, f"{currency} ")
+    lpa = currency == "INR" and period in (None, "year")
+    fmt = (lambda v: f"{v / 100000:g}") if lpa else _short
+    if lo is not None and hi is not None and lo != hi:
+        amount = f"{sign}{fmt(lo)}–{fmt(hi)}"
+    elif lo is None and hi is not None:
+        amount = f"up to {sign}{fmt(hi)}"
+    elif lo is not None and hi is None:
+        amount = f"from {sign}{fmt(lo)}"
+    else:
+        amount = f"{sign}{fmt(lo if lo is not None else hi or 0)}"
+    if lpa:
+        return f"{amount} LPA"
+    return f"{amount} {_PER[period]}" if period else amount
+
+
+def job_salary_label(job: object) -> str | None:
+    """A stored job's pay as written; the stored text for jobs saved before the currency was kept."""
+    cur, lo, hi = getattr(job, "salary_currency", None), getattr(job, "salary_min", None), getattr(job, "salary_max", None)
+    if cur and (lo is not None or hi is not None):
+        return salary_label(lo, hi, cur, getattr(job, "salary_period", None))
+    return getattr(job, "salary_text", None)
+
+
+def salary_from_amounts(lo: float | None, hi: float | None, currency: str, period: str | None,
+                        fx: dict[str, float], text: str | None = None) -> Salary:
+    """A salary from amounts in their own currency and period, with LPA where a rate is known."""
+    cur = currency.upper()
+    per = period if period in ANNUAL_FACTOR else "year"
+    rate = 1.0 if cur == "INR" else fx.get(cur)
+
+    def lpa(v: float | None) -> float | None:
+        return None if v is None or rate is None else round(v * ANNUAL_FACTOR[per] * rate / 100000, 1)
+
+    return Salary(lpa(lo), lpa(hi), text or salary_label(lo, hi, cur, per), lo, hi, cur, per)  # type: ignore[arg-type]
+
+
+def _money(text: str, fx: dict[str, float]) -> Salary | None:
+    """The first plausible pay figure, preferring one introduced by a pay word ("Salary: $120k") over a bare one."""
+    fallback: Salary | None = None
+    for m in _MONEY.finditer(text):
+        sign = m.group("cur").lower()
+        cur = _CURRENCY_SIGNS.get(sign) or sign.upper()
+        lo, hi = _amount(m.group("a")), _amount(m.group("b")) if m.group("b") else None
+        if hi is not None and hi < lo:
+            continue  # "$5-$3" is not a range
+        after = text[m.end():m.end() + 25]
+        before = re.split(r"[.;!?\n]\s", text[max(0, m.start() - 60):m.start()])[-1]  # the same clause only
+        paid = bool(_PAY_WORDS.search(before) or (hi is None and (_UP_TO.search(before) or _FROM.search(before))))
+        period, end = None, m.end()
+        for name, rx in _PERIOD_AFTER:
+            if found := rx.search(after):
+                period, end = name, m.end() + found.end()
+                break
+        else:
+            period = next((name for name, rx in _PERIOD_BEFORE if rx.search(before)), None)
+        if period is None:
+            # No period: only a yearly-sized range, or a figure right after a pay word, is a salary ("$5M Series A" is not).
+            if (hi or lo) < 10000 or not (hi is not None or paid):
+                continue
+            period = "year"
+        if (hi or lo) < _MIN_AMOUNT[period]:
+            continue  # "£5 a day" is an allowance, not a day rate
+        start = m.start()
+        if hi is None and (up := _UP_TO.search(before)):
+            lo, hi, start = None, lo, start - len(up.group(0))
+        elif hi is None and (low := _FROM.search(before)):
+            start -= len(low.group(0))
+        elif hi is None:
+            hi = lo
+        if _NOT_PAY.search(text[end:end + 40]):
+            continue  # "$20k bonus", "£500 a month car allowance"
+        found = salary_from_amounts(lo, hi, cur, period, fx, text[start:end].strip())
+        if paid:
+            return found
+        fallback = fallback or found
+    return fallback
+
+
+def parse_salary(text: str, raw: RawJob | None, fx: dict[str, float]) -> Salary:
     if raw and raw.salary_min is not None and raw.salary_currency:
-        cur = raw.salary_currency.upper()
-        factor = {"year": 1, "month": 12, "hour": 2000}.get(raw.salary_period or "year", 1)
-        rate = 1.0 if cur == "INR" else fx.get(cur)
-        lo, hi = raw.salary_min * factor, (raw.salary_max or raw.salary_min) * factor
-        label = f"{cur} {lo:,.0f}–{hi:,.0f} per year"
-        if rate is None:
-            return None, None, label
-        return round(lo * rate / 100000, 1), round(hi * rate / 100000, 1), label
+        return salary_from_amounts(raw.salary_min, raw.salary_max or raw.salary_min, raw.salary_currency,
+                                   raw.salary_period or "year", fx)
     if m := _LPA_RANGE.search(text):
-        return float(m.group("a")), float(m.group("b")), m.group(0).strip()
+        lo, hi = float(m.group("a")), float(m.group("b"))
+        return Salary(lo, hi, m.group(0).strip(), lo * 100000, hi * 100000, "INR", "year")
     if m := _INR_RANGE.search(text):
-        return round(_lpa(m.group("a")), 1), round(_lpa(m.group("b")), 1), m.group(0).strip()
+        lo, hi = float(m.group("a").replace(",", "")), float(m.group("b").replace(",", ""))
+        return Salary(round(_lpa(m.group("a")), 1), round(_lpa(m.group("b")), 1), m.group(0).strip(), lo, hi, "INR", "year")
     if m := _LPA_SINGLE.search(text):
         value = float(m.group("a"))
         upper = "up to" in m.group(0).lower() or "upto" in m.group(0).lower() or "max" in m.group(0).lower()
-        return (None if upper else value), value, m.group(0).strip()
-    if m := _FOREIGN_RANGE.search(text):
-        cur = {"$": "USD", "€": "EUR", "£": "GBP"}.get(m.group("cur"), m.group("cur").upper())
-
-        def amount(v: str) -> float:
-            v = v.lower().replace(",", "")
-            return float(v[:-1]) * 1000 if v.endswith("k") else float(v)
-
-        lo, hi = amount(m.group("a")), amount(m.group("b"))
-        rate = fx.get(cur)
-        if rate is None:
-            return None, None, m.group(0).strip()
-        return round(lo * rate / 100000, 1), round(hi * rate / 100000, 1), m.group(0).strip()
-    return None, None, None
+        return Salary(None if upper else value, value, m.group(0).strip(), None if upper else value * 100000, value * 100000,
+                      "INR", "year")
+    return _money(text, fx) or Salary()
 
 
 def parse_job(raw: RawJob, text: str, fx_rates: dict[str, float] | None = None) -> ParsedJob:
@@ -235,7 +365,7 @@ def parse_job(raw: RawJob, text: str, fx_rates: dict[str, float] | None = None) 
             mandatory = True
     certifications = [m.group(0).strip() for m in _CERT.finditer(relevant)][:5]
 
-    smin, smax, stext = parse_salary(text, raw, fx_rates or {})
+    salary = parse_salary(text, raw, fx_rates or {})
     restrictions = [label for pattern, label in _RESTRICTIONS if pattern.search(text)]
     return ParsedJob(
         parser_version=PARSER_VERSION,
@@ -247,9 +377,13 @@ def parse_job(raw: RawJob, text: str, fx_rates: dict[str, float] | None = None) 
         seniority=seniority_from_title(raw.title),
         work_mode=raw.work_mode or work_mode_from_text(f"{raw.location or ''}\n{raw.title}\n{text[:3000]}"),
         employment_type=raw.employment_type,
-        salary_min_lpa=smin,
-        salary_max_lpa=smax,
-        salary_text=stext,
+        salary_min_lpa=salary.min_lpa,
+        salary_max_lpa=salary.max_lpa,
+        salary_text=salary.text,
+        salary_min=salary.min,
+        salary_max=salary.max,
+        salary_currency=salary.currency,
+        salary_period=salary.period,
         education=list(dict.fromkeys(education))[:5],
         education_mandatory=mandatory,
         certifications=certifications,

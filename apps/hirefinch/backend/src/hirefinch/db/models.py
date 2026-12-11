@@ -293,6 +293,12 @@ class JobPosting(Base):
     salary_min_lpa: Mapped[float | None] = mapped_column(Float)
     salary_max_lpa: Mapped[float | None] = mapped_column(Float)
     salary_text: Mapped[str | None] = mapped_column(String(200))
+    # Pay as written (amounts in salary_currency, ISO 4217, per salary_period: year | month | day | hour).
+    # Filters and matching compare the *_lpa columns above; these are for showing pay the way it was published.
+    salary_min: Mapped[float | None] = mapped_column(Float)
+    salary_max: Mapped[float | None] = mapped_column(Float)
+    salary_currency: Mapped[str | None] = mapped_column(String(3))
+    salary_period: Mapped[str | None] = mapped_column(String(8))
     experience_min: Mapped[float | None] = mapped_column(Float)
     experience_max: Mapped[float | None] = mapped_column(Float)
     posted_at: Mapped[date | None] = mapped_column(Date)

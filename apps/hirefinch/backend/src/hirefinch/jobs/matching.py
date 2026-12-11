@@ -278,6 +278,8 @@ def evaluate(
             comp = max(0.0, top / floor - 0.3)
             disqualifiers.append(f"published pay tops out at {top:g} LPA, below your minimum of {floor:g} LPA")
         comp_detail = f"published {parsed.salary_text}"
+        if parsed.salary_currency not in (None, "INR"):  # say what it was compared as
+            comp_detail += f" (about {top:g} LPA at most)"
     else:
         comp, comp_detail = None, (f"pay published as {parsed.salary_text} (no exchange rate set)" if parsed.salary_text
                                    else "pay not published")

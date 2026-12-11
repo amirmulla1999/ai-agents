@@ -25,6 +25,7 @@ import {
   formatDate,
   useAction,
 } from "../components/ui";
+import { lpaInPreferredCurrency } from "../salary";
 
 // A checkbox row big enough to tap on a phone: the whole row toggles it.
 function Tick({ label, checked, onChange }: { label: string; checked: boolean; onChange: (v: boolean) => void }) {
@@ -110,7 +111,7 @@ export function ProfilePage() {
               <Alert tone="warning">Upload your resume above to start matching and tailoring.</Alert>
             )}
             <ProfileForm initial={profile.data!.profile} />
-            <PreferencesForm initial={profile.data!.preferences} />
+            <PreferencesForm initial={profile.data!.preferences} country={profile.data!.profile.common_answers?.country_of_residence} />
           </>
         )}
       </div>
@@ -703,7 +704,7 @@ function EmailStyleEditor({ value, onChange }: { value: EmailStyle; onChange: (v
 const MODES: WorkMode[] = ["remote", "hybrid", "onsite"];
 const MODE_LABELS: Record<WorkMode, string> = { remote: "Remote", hybrid: "Hybrid", onsite: "On-site" };
 
-function PreferencesForm({ initial }: { initial: Preferences }) {
+export function PreferencesForm({ initial, country }: { initial: Preferences; country?: string | null }) {
   const [p, setP] = useState<Preferences>(initial);
   const save = useAction(() => api<Preferences>("/preferences", { method: "PUT", body: p }));
   const list = (key: "target_roles" | "preferred_locations" | "target_companies" | "excluded_companies" | "excluded_keywords", label: string) => (
@@ -726,7 +727,7 @@ function PreferencesForm({ initial }: { initial: Preferences }) {
             ))}
           </div>
         </Field>
-        <Field label="Minimum compensation (LPA)">
+        <Field label="Minimum compensation (LPA)" hint={lpaInPreferredCurrency(p.min_compensation_lpa, country, p.fx_rates_to_inr) ?? undefined}>
           <NumberInput value={p.min_compensation_lpa} min={0} onChange={(v) => setP({ ...p, min_compensation_lpa: v })} />
         </Field>
         <Field label="Target compensation">

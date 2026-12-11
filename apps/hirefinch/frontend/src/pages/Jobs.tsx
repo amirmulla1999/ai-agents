@@ -6,6 +6,7 @@ import { api, qs } from "../api/client";
 import type { JobList, Source } from "../api/types";
 import { FILTER_KEYS, JobFilters, type FilterKey, type FilterValues } from "../components/JobFilters";
 import { SavedSearches } from "../components/SavedSearches";
+import { formatSalary } from "../salary";
 import {
   Alert,
   Badge,
@@ -110,7 +111,7 @@ export function JobsPage() {
                 </div>
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                   <span>{place(job.location, job.work_mode)}</span>
-                  {job.salary_text && <span>{job.salary_text}</span>}
+                  {formatSalary(job) && <span>{formatSalary(job)}</span>}
                   {job.experience_min !== null && <span>{job.experience_min}+ yrs</span>}
                   <span>Posted {formatDate(job.posted_at)}</span>
                 </div>
@@ -160,7 +161,7 @@ export function JobsPage() {
                       </div>
                     </td>
                     <td className="py-2 pr-3 text-slate-600">{place(job.location, job.work_mode)}</td>
-                    {hasSalary && <td className="py-2 pr-3 text-slate-600">{job.salary_text ?? "—"}</td>}
+                    {hasSalary && <td className="py-2 pr-3 text-slate-600">{formatSalary(job) ?? "—"}</td>}
                     {hasExperience && <td className="py-2 pr-3 text-slate-600">{job.experience_min !== null ? `${job.experience_min}+ yrs` : "—"}</td>}
                     <td className="py-2 pr-3 text-slate-600">{sourceLabel(job.source, job.flags.via)}</td>
                     <td className="py-2 pr-3">

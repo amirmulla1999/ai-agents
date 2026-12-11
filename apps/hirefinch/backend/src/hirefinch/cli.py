@@ -273,6 +273,24 @@ async def _reencrypt(args: argparse.Namespace) -> None:
         print(f"no configured key opens: {', '.join(result['unreadable'])}; keep the old key until these are re-entered")
 
 
+def _batch_size(value: str) -> int:
+    size = int(value)
+    if not 1 <= size <= 10000:
+        raise argparse.ArgumentTypeError("use a number from 1 to 10000")
+    return size
+
+
+async def _backfill_salaries(args: argparse.Namespace) -> None:
+    from .services.salaries import backfill_salaries
+
+    rt = build_runtime(get_settings())
+    async with rt.sessionmaker() as db:
+        counts = await backfill_salaries(db, batch_size=args.batch_size, apply=args.yes)
+    await rt.close()
+    verb = "filled" if args.yes else "would fill (run again with --yes to do it)"
+    print(f"{verb}: {counts['filled']} of {counts['checked']} jobs; {counts['unreadable']} salary texts not understood")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="hirefinch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -306,12 +324,16 @@ def main() -> None:
     out.add_argument("--yes", action="store_true")
     enc = sub.add_parser("reencrypt-secrets", help="re-encrypt stored secrets with the newest key; counts only without --yes")
     enc.add_argument("--yes", action="store_true")
+    fill = sub.add_parser("backfill-salaries", help="store pay as written for jobs saved before it was kept; "
+                                                    "counts only without --yes")
+    fill.add_argument("--batch-size", type=_batch_size, default=500, help="rows per transaction, 1-10000 (default 500)")
+    fill.add_argument("--yes", action="store_true")
     args = parser.parse_args()
     handler = {"create-superadmin": _create_superadmin, "set-password": _set_password,
                "import-env-integrations": _import_env, "load-config": _load_config, "upload-resume": _upload,
                "run": _run, "tick": _tick, "recover": _recover, "rescore": _rescore,
                "regenerate-resumes": _regenerate, "sign-out-everyone": _sign_out_all,
-               "reencrypt-secrets": _reencrypt}[args.command]
+               "reencrypt-secrets": _reencrypt, "backfill-salaries": _backfill_salaries}[args.command]
     asyncio.run(handler(args))
 
 

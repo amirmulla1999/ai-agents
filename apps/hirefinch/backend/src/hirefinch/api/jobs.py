@@ -111,11 +111,12 @@ async def export_jobs(
     buffer = io.StringIO()
     writer = csv.writer(buffer)
     writer.writerow(["id", "title", "company", "location", "work_mode", "source", "status", "score", "band", "salary",
-                     "experience_min", "posted_at", "discovered_at", "url"])
+                     "salary_min", "salary_max", "salary_currency", "salary_period", "experience_min", "posted_at", "discovered_at", "url"])
     for job, match in rows:
         writer.writerow([job.id, _csv_safe(job.title), _csv_safe(job.company), _csv_safe(job.location or ""), job.work_mode,
                          job.source.key, job.status, match.score if match else "", match.band if match else "",
-                         _csv_safe(job.salary_text or ""), job.experience_min, job.posted_at, job.discovered_at, job.url])
+                         _csv_safe(job.salary_text or ""), job.salary_min, job.salary_max, job.salary_currency or "",
+                         job.salary_period or "", job.experience_min, job.posted_at, job.discovered_at, job.url])
     return StreamingResponse(iter([buffer.getvalue()]), media_type="text/csv",
                              headers={"Content-Disposition": "attachment; filename=jobs.csv"})
 
