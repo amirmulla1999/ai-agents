@@ -80,7 +80,7 @@ def render_text(doc: ResumeDocument) -> str:
                 lines.append(" · ".join(p.technologies))
             lines += [f"• {b.text}" for b in p.bullets]
     if doc.education:
-        lines += ["", "EDUCATION", *doc.education]
+        lines += ["", "EDUCATION", *doc.education_lines()]
     if doc.certifications:
         lines += ["", "CERTIFICATIONS", *doc.certifications]
     for section in doc.extra_sections:

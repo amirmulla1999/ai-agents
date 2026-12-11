@@ -7,8 +7,8 @@ import { ArrowDown, ArrowLeft, ArrowUp, Eye, FileUp, Plus, RefreshCw, Sparkles, 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api, apiBlob } from "../api/client";
-import type { Bullet, MasterResume, ResumeDocument } from "../api/types";
-import { Alert, Badge, Button, Card, Checkbox, Collapsible, ErrorText, Field, ListInput, PageHeader, TextArea, TextInput, cx, useAction } from "../components/ui";
+import type { Bullet, EducationEntry, EducationLevel, MasterResume, ResumeDocument, ScoreScale } from "../api/types";
+import { Alert, Badge, Button, Card, Checkbox, Collapsible, ErrorText, Field, ListInput, PageHeader, Select, TextArea, TextInput, cx, useAction } from "../components/ui";
 
 type Doc = ResumeDocument;
 type Entry = Doc["experience"][number];
@@ -57,6 +57,16 @@ const newEntry = (): Entry => ({
   bullets: [{ id: uid(), text: "" }],
 });
 const newProject = (): Project => ({ id: uid(), name: "", subtitle: null, technologies: [], bullets: [{ id: uid(), text: "" }] });
+const newEducation = (raw = ""): EducationEntry => ({
+  id: uid(), level: null, degree: null, field: null, institution: null, location: null, board: null, start: null, end: null,
+  is_current: false, date_text: "", score: null, scale: null, details: [], raw,
+});
+
+/** Drafts and resumes saved before education had fields hold plain lines: each becomes an entry that keeps it. */
+function withEducation(doc: Doc): Doc {
+  const education = (doc.education ?? []) as (EducationEntry | string)[];
+  return { ...doc, education: education.map((e) => (typeof e === "string" ? newEducation(e) : { ...newEducation(), ...e, id: e.id || uid() })) };
+}
 
 // A draft remembers which resume it started from, so the page can say so and notice when the resume
 // in use changes.
@@ -76,7 +86,8 @@ function loadDraft(): Draft | null {
     if (!raw) return null;
     const data = JSON.parse(raw);
     // Drafts saved before sources were tracked held just the resume.
-    return data && "doc" in data ? (data as Draft) : { doc: data as Doc, source: { masterId: null, filename: "", loadedAt: "" } };
+    const draft: Draft = data && "doc" in data ? (data as Draft) : { doc: data as Doc, source: { masterId: null, filename: "", loadedAt: "" } };
+    return { ...draft, doc: withEducation(draft.doc) };
   } catch {
     return null;
   }
@@ -129,7 +140,7 @@ function Chooser({ hasDraft, onPick, onBack }: { hasDraft: boolean; onPick: (d: 
   const list = [...(masters.data ?? [])].sort((a, b) => Number(b.is_active) - Number(a.is_active));
   const load = useAction(
     (m: MasterResume) => api<{ document: Doc }>(`/resumes/masters/${m.id}`).then((r) => ({ r, m })),
-    ({ r, m }) => onPick({ doc: { ...EMPTY, ...r.document, warnings: [] }, source: { masterId: m.id, filename: m.filename, loadedAt: now() } }),
+    ({ r, m }) => onPick({ doc: withEducation({ ...EMPTY, ...r.document, warnings: [] }), source: { masterId: m.id, filename: m.filename, loadedAt: now() } }),
   );
   const confirmed = () => !hasDraft || window.confirm("This replaces your current draft. Continue?");
   return (
@@ -238,7 +249,7 @@ function Editor({ draft, setDoc, setDraft, onChooseSource }: { draft: Draft; set
   const client = useQueryClient();
   const loadActive = useAction(
     (m: MasterResume) => api<{ document: Doc }>(`/resumes/masters/${m.id}`).then((r) => ({ r, m })),
-    ({ r, m }) => setDraft({ doc: { ...EMPTY, ...r.document, warnings: [] }, source: { masterId: m.id, filename: m.filename, loadedAt: now() } }),
+    ({ r, m }) => setDraft({ doc: withEducation({ ...EMPTY, ...r.document, warnings: [] }), source: { masterId: m.id, filename: m.filename, loadedAt: now() } }),
   );
   const status = useQuery({ queryKey: ["assistant-status"], queryFn: () => api<{ ai: boolean }>("/assistant/status"), staleTime: 60_000 });
   const ai = !!status.data?.ai;
@@ -371,12 +382,24 @@ function Editor({ draft, setDoc, setDraft, onChooseSource }: { draft: Draft; set
             </Card>
           </Collapsible>
 
-          <Collapsible summary={doc.education.length ? doc.education[0] : "Degree, college, year"}>
+          <Collapsible summary={doc.education.length ? educationLabel(doc.education[0]) || "Education" : "Degree, college, year"}>
             <Card title="6. Education and certifications">
               <div className="grid gap-3">
-                <Field label="Education" hint="One per line, e.g. B.E. Computer Engineering, Pune University, 2021">
-                  <LinesInput value={doc.education} onChange={(education) => patch({ education })} />
-                </Field>
+                <p className="text-sm text-slate-600">Latest first. Recruiters filter on the degree, the year and the CGPA or percentage, so fill those in.</p>
+                {doc.education.map((e, i) => (
+                  <EducationEditor
+                    key={e.id}
+                    entry={e}
+                    onChange={(next) => patch({ education: doc.education.map((x) => (x.id === e.id ? next : x)) })}
+                    onRemove={() => patch({ education: doc.education.filter((x) => x.id !== e.id) })}
+                    onMove={(d) => patch({ education: move(doc.education, i, d) })}
+                  />
+                ))}
+                <div>
+                  <Button onClick={() => patch({ education: [...doc.education, newEducation()] })}>
+                    <Plus className="size-4" aria-hidden /> Add education
+                  </Button>
+                </div>
                 <Field label="Certifications (optional)" hint="One per line">
                   <LinesInput value={doc.certifications} onChange={(certifications) => patch({ certifications })} />
                 </Field>
@@ -885,6 +908,119 @@ function ExperienceEditor({ entry, ai, onChange, onRemove, onMove }: { entry: En
       </div>
       <Checkbox label="I work here now" checked={entry.is_current} onChange={(v) => setDates({ is_current: v, end: v ? null : entry.end })} />
       <BulletsEditor bullets={entry.bullets} role={`${entry.title} at ${entry.company}`} ai={ai} onChange={(bullets) => set({ bullets })} />
+    </div>
+  );
+}
+
+const LEVELS: { value: EducationLevel; label: string; degree: string }[] = [
+  { value: "doctorate", label: "Doctorate (PhD)", degree: "e.g. PhD" },
+  { value: "masters", label: "Master's / PG", degree: "e.g. M.Tech, MBA, MCA" },
+  { value: "bachelors", label: "Bachelor's", degree: "e.g. B.Tech, B.E., B.Com" },
+  { value: "diploma", label: "Diploma", degree: "e.g. Diploma in Mechanical Engineering" },
+  { value: "class_12", label: "Class 12 (HSC / Intermediate)", degree: "e.g. Class XII, HSC" },
+  { value: "class_10", label: "Class 10 (SSC / Matriculation)", degree: "e.g. Class X, SSC" },
+];
+const SCALES: { value: ScoreScale; label: string; max: number }[] = [
+  { value: "cgpa_10", label: "CGPA out of 10", max: 10 },
+  { value: "cgpa_4", label: "GPA out of 4", max: 4 },
+  { value: "percent", label: "Percentage", max: 100 },
+];
+const BOARDS = ["CBSE", "ICSE", "ISC", "IB", "IGCSE", "NIOS", "State Board"];
+const isSchool = (level: EducationLevel | null) => level === "class_10" || level === "class_12";
+
+/** The entry's name for headings: degree and field, else the institution, else the line as written. */
+function educationLabel(e: EducationEntry): string {
+  const degree = e.degree || (e.level === "class_12" ? "Class XII" : e.level === "class_10" ? "Class X" : "");
+  return [degree, e.field].filter(Boolean).join(", ") || e.institution || e.raw;
+}
+
+function EducationEditor({ entry, onChange, onRemove, onMove }: { entry: EducationEntry; onChange: (e: EducationEntry) => void; onRemove: () => void; onMove: (d: -1 | 1) => void }) {
+  const set = (p: Partial<EducationEntry>) => onChange({ ...entry, ...p });
+  // As with jobs, picking a month replaces date text read from an uploaded file.
+  const setDates = (p: Partial<EducationEntry>) => set({ ...p, date_text: "" });
+  const text = (v: string) => (v.trim() ? v : null);
+  const filled = [entry.level, entry.degree, entry.field, entry.institution, entry.location, entry.board, entry.start, entry.end, entry.date_text, entry.score].some(
+    (v) => v !== null && v !== "",
+  );
+  const level = LEVELS.find((l) => l.value === entry.level);
+  const scale = SCALES.find((s) => s.value === entry.scale);
+  const n = entry.id;
+  return (
+    <div id={`rb-${entry.id}`} className="rounded-xl border border-slate-200 p-3 sm:p-4">
+      <div className="mb-2 flex items-start justify-between gap-2">
+        <p className="pt-1.5 text-sm font-semibold text-slate-800">{educationLabel(entry) || "New education"}{entry.institution && (entry.degree || entry.field) ? ` · ${entry.institution}` : ""}</p>
+        <EntryTools onRemove={onRemove} onMove={onMove} />
+      </div>
+      {entry.raw && !filled && (
+        <Alert tone="info">
+          Your resume shows this as written: “{entry.raw}”. Fill in the fields below and the line is rebuilt from them.
+        </Alert>
+      )}
+      <div className="mt-2 grid gap-3 sm:grid-cols-2">
+        <Field label="Level">
+          <Select value={entry.level ?? ""} onChange={(e) => set({ level: (e.target.value || null) as EducationLevel | null, board: isSchool((e.target.value || null) as EducationLevel | null) ? entry.board : null })}>
+            <option value="">Choose…</option>
+            {LEVELS.map((l) => (
+              <option key={l.value} value={l.value}>
+                {l.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <Field label="Degree">
+          <TextInput maxLength={160} placeholder={level?.degree ?? "e.g. B.Tech"} value={entry.degree ?? ""} onChange={(e) => set({ degree: text(e.target.value) })} />
+        </Field>
+        <Field label={isSchool(entry.level) ? "Stream" : "Field of study"}>
+          <TextInput maxLength={160} placeholder={isSchool(entry.level) ? "e.g. Science (PCM)" : "e.g. Computer Science"} value={entry.field ?? ""} onChange={(e) => set({ field: text(e.target.value) })} />
+        </Field>
+        <Field label={isSchool(entry.level) ? "School" : "College or university"}>
+          <TextInput maxLength={160} value={entry.institution ?? ""} onChange={(e) => set({ institution: text(e.target.value) })} />
+        </Field>
+        <Field label="City">
+          <TextInput maxLength={160} value={entry.location ?? ""} onChange={(e) => set({ location: text(e.target.value) })} />
+        </Field>
+        {isSchool(entry.level) && (
+          <Field label="Board" hint="e.g. CBSE, ICSE, or your state board">
+            <TextInput maxLength={160} list={`boards-${n}`} value={entry.board ?? ""} onChange={(e) => set({ board: text(e.target.value) })} />
+            <datalist id={`boards-${n}`}>
+              {BOARDS.map((b) => (
+                <option key={b} value={b} />
+              ))}
+            </datalist>
+          </Field>
+        )}
+        <Field label="Start" hint={entry.date_text && !entry.start ? `Now shows “${entry.date_text}”` : undefined}>
+          <TextInput type="month" value={toMonth(entry.start)} onChange={(e) => setDates({ start: fromMonth(e.target.value) })} />
+        </Field>
+        <Field label={entry.is_current ? "Expected to finish" : "End"}>
+          <TextInput type="month" value={toMonth(entry.end)} onChange={(e) => setDates({ end: fromMonth(e.target.value) })} />
+        </Field>
+        <Field label="Score" hint={scale ? `0 to ${scale.max}` : "Choose how it is graded"}>
+          <TextInput type="number" inputMode="decimal" min={0} max={scale?.max ?? 100} step="0.01" value={entry.score ?? ""}
+            onChange={(e) => {
+              const score = e.target.value === "" ? null : Number(e.target.value);
+              // A score needs a scale. Keep the one chosen while the number fits it; otherwise guess from the
+              // number (8.4 is a CGPA, 84 a percentage), and the person can change it.
+              const fits = scale && score !== null && score <= scale.max;
+              const guess: ScoreScale | null = score === null ? entry.scale : score <= 4 ? "cgpa_4" : score <= 10 ? "cgpa_10" : "percent";
+              set({ score, scale: fits ? entry.scale : guess });
+            }} />
+        </Field>
+        <Field label="Graded as">
+          <Select value={entry.scale ?? ""} onChange={(e) => set({ scale: (e.target.value || null) as ScoreScale | null })}>
+            <option value="">Choose…</option>
+            {SCALES.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      <Checkbox label="I'm still studying here" checked={entry.is_current} onChange={(v) => setDates({ is_current: v })} />
+      <Field label="More lines (optional)" hint="Honours, relevant coursework or a thesis; one per line">
+        <LinesInput value={entry.details} onChange={(details) => set({ details })} />
+      </Field>
     </div>
   );
 }

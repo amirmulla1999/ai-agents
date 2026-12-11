@@ -595,7 +595,7 @@ function CommonQuestions({ value, onChange }: { value: CommonAnswers; onChange: 
             <option value="United Arab Emirates" />
           </datalist>
         </Field>
-        <Field label="Highest education" hint="Empty: the first line of Education on your resume">
+        <Field label="Highest education" hint="Empty: the highest qualification on your resume">
           <TextInput maxLength={120} placeholder="e.g. Bachelor of Commerce" value={value.highest_education ?? ""} onChange={(e) => set({ highest_education: orNull(e.target.value) })} />
         </Field>
         <Field label="How did you hear about the job?" hint="Used for that question on every form">

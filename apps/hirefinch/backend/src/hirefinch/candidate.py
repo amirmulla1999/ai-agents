@@ -110,7 +110,7 @@ def build_candidate(resume: ResumeDocument, profile: Profile, today: date | None
         current_company=current.company if current else None,
         titles=[e.title for e in resume.experience],
         skills=skills,
-        education=resume.education,
+        education=resume.education_lines(),
         certifications=resume.certifications,
         resume=resume,
     )

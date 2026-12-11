@@ -31,7 +31,7 @@ from sqlalchemy import select
 
 from ..applications.answers import classify
 from ..db import ApiToken, Application, ApplicationAnswer, AppUser, JobPosting, JobStatus, ResumeVersion, UserStatus, aware, utcnow
-from ..domain import plausible_lpa
+from ..domain import education_from_json, highest_education, plausible_lpa
 from ..errors import ServiceError
 from ..services import applications as app_service
 from ..services import form_answers
@@ -205,7 +205,7 @@ async def autofill(app_id: int, db: DB, user: ExtUser, url: str | None = Query(N
                     for k, v in profile.self_identification.model_dump().items() if v not in (None, "")},
         "country_of_residence": profile.common_answers.country_of_residence,
         "highest_education": profile.common_answers.highest_education or (
-            ((version.content or {}).get("education") or [None])[0] if version else None),
+            highest_education(education_from_json((version.content or {}).get("education"))) if version else None),
         "managed_team": profile.common_answers.managed_team,
         "willing_onsite": profile.common_answers.willing_onsite,
         "background_check_consent": profile.common_answers.background_check_consent,

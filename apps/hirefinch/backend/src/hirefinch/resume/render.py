@@ -217,8 +217,9 @@ def render_docx(doc: ResumeDocument, path: Path, style: ResumeStyle = STANDARD) 
                     para(" · ".join(project.technologies), size=style.small_pt, keep_next=bool(project.bullets), space_after=2)
                 bullets([b.text for b in project.bullets])
         elif name == "EDUCATION":
-            for i, line in enumerate(doc.education):
-                para(line, keep_next=i < len(doc.education) - 1)
+            lines = doc.education_lines()
+            for i, line in enumerate(lines):
+                para(line, keep_next=i < len(lines) - 1)
         elif name == "CERTIFICATIONS":
             bullets(doc.certifications)
     for extra in doc.extra_sections:
@@ -479,7 +480,8 @@ def _render_pdf_pass(doc: ResumeDocument, path: Path, style: ResumeStyle, *, tot
                 story += bullet_list([b.text for b in project.bullets], project.name)
                 story.append(EntryEnd())
         elif name == "EDUCATION":
-            story += [p(line, "keep" if i < len(doc.education) - 1 else "") for i, line in enumerate(doc.education)]
+            lines = doc.education_lines()
+            story += [p(line, "keep" if i < len(lines) - 1 else "") for i, line in enumerate(lines)]
         elif name == "CERTIFICATIONS":
             story += bullet_list(doc.certifications, None)
     for extra in doc.extra_sections:

@@ -113,4 +113,41 @@ describe("ResumeBuilderPage", () => {
     // Working on an older upload: the page points out which resume is in use.
     expect(await screen.findByText(/Your resume in use is now/)).toHaveTextContent("New_Resume.pdf");
   });
+
+  it("keeps an old one-line education entry and saves the fields recruiters filter on", async () => {
+    const old = "B.E. Computer Engineering, Pune University, 2021";
+    localStorage.setItem("hirefinch:resume-builder", JSON.stringify({
+      doc: { contact: { name: "Riya", headline: null, email: null, phone: null, location: null, links: [] }, summary: "", skills: [],
+        experience: [], projects: [], education: [old], certifications: [], extra_sections: [], warnings: [] },
+      source: { masterId: null, filename: "", loadedAt: "" },
+    }));
+    const calls = mockFetch(({ method, path }) => {
+      if (path === "/resumes/masters") return { json: [] };
+      if (path === "/assistant/status") return { json: { ai: false } };
+      if (path === "/resume-builder/review") return { json: { score: 70, tips: [] } };
+      if (method === "POST" && path === "/resume-builder/save") return { json: { id: 3, filename: "Riya_Resume.pdf", is_active: true } };
+    });
+    const user = userEvent.setup();
+    renderWithProviders(<ResumeBuilderPage />);
+
+    const section = await screen.findByRole("button", { name: /Education and certifications/ });
+    expect(section).toHaveTextContent(old); // the closed section names the first entry
+    await user.click(section);
+    expect(screen.getByText(/Your resume shows this as written/)).toHaveTextContent(old);
+    await user.click(screen.getByRole("button", { name: /Add education/ }));
+    const second = 1;
+    expect(screen.queryByLabelText(/^Board/)).not.toBeInTheDocument(); // only school results have a board
+    await user.selectOptions(screen.getAllByLabelText("Level")[second], "class_12");
+    await user.type(screen.getAllByLabelText("Degree")[second], "Class XII");
+    await user.type(screen.getAllByLabelText("School")[0], "Delhi Public School");
+    await user.type(screen.getByLabelText(/^Board/), "CBSE");
+    await user.type(screen.getAllByLabelText(/^Score/)[second], "92");
+    expect(screen.getAllByLabelText("Graded as")[second]).toHaveValue("percent"); // 92 can only be a percentage
+    await user.click(screen.getByRole("button", { name: "Save as my resume" }));
+
+    await waitFor(() => expect(calls.some((c) => c.path === "/resume-builder/save")).toBe(true));
+    const sent = calls.find((c) => c.path === "/resume-builder/save")!.body as { education: Record<string, unknown>[] };
+    expect(sent.education[0]).toMatchObject({ raw: old, degree: null, level: null });
+    expect(sent.education[1]).toMatchObject({ level: "class_12", degree: "Class XII", institution: "Delhi Public School", board: "CBSE", score: 92, scale: "percent", raw: "" });
+  });
 });
