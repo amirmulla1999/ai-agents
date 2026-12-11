@@ -1,7 +1,7 @@
 """job_posting: salary as written (amounts, ISO 4217 currency, period) beside the LPA values
 
 Revision ID: 6b649b29a826
-Revises: 4642461c1aaa
+Revises: 9c3e5d1a7b20
 Create Date: 2026-12-12 10:00:00.000000
 
 Adds four nullable columns; nothing else changes and no rows are written, so the upgrade is instant on
@@ -16,7 +16,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '6b649b29a826'
-down_revision: str | None = '4642461c1aaa'
+down_revision: str | None = '9c3e5d1a7b20'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

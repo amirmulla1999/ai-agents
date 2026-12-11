@@ -5,7 +5,7 @@ Adds nullable columns only (no table rewrite on SQLite or PostgreSQL). Existing 
 not here, so this migration does not depend on geo.py's place lists as they change.
 
 Revision ID: 8cad15589b94
-Revises: 4642461c1aaa
+Revises: 6b649b29a826
 Create Date: 2026-12-12 00:32:09.982119
 """
 
@@ -15,7 +15,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision: str = '8cad15589b94'
-down_revision: str | None = '4642461c1aaa'
+down_revision: str | None = '6b649b29a826'
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 

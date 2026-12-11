@@ -242,14 +242,14 @@ def _columns(db: Path) -> set[str]:
 def test_migration_adds_and_removes_the_columns_and_keeps_rows(tmp_path):
     db = tmp_path / "hf.db"
     new = {"salary_min", "salary_max", "salary_currency", "salary_period"}
-    _alembic(db, tmp_path, "upgrade", "4642461c1aaa")
+    _alembic(db, tmp_path, "upgrade", "9c3e5d1a7b20")  # the revision before this one
     assert not new & _columns(db)
     with sqlite3.connect(db) as conn:
         _insert(conn, "app_user", id=1, email="a@example.com")
         _insert(conn, "job_source", id=1, user_id=1, key="mock")
         _insert(conn, "job_posting", id=1, user_id=1, source_id=1, salary_min_lpa=100.8, salary_max_lpa=126.0,
                 salary_text="$120,000 - $150,000")
-    _alembic(db, tmp_path, "upgrade", "head")
+    _alembic(db, tmp_path, "upgrade", "6b649b29a826")
     assert new <= _columns(db)
     _alembic(db, tmp_path, "downgrade", "-1")
     assert not new & _columns(db)
