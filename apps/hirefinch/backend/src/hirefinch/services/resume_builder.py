@@ -119,6 +119,14 @@ async def save(db: AsyncSession, settings: Settings, user_id: int, doc: ResumeDo
     return master
 
 
+def _ai_failed(exc: LLMError) -> ServiceError:
+    from .ai_budget import BudgetExceeded
+
+    if isinstance(exc, BudgetExceeded):
+        return ServiceError("ai_budget", str(exc), 429)
+    return ServiceError("ai_failed", f"the AI couldn't help right now ({exc})", 502)
+
+
 def _needs_ai(llm: LLMProvider | None) -> LLMProvider:
     if llm is None:
         raise ServiceError("ai_not_configured", "connect an AI provider in Integrations to use writing help", 409)
@@ -133,7 +141,7 @@ async def improve_bullet(llm: LLMProvider | None, text: str, role: str, facts: s
     try:
         out = await llm_assist.improve_bullet(_needs_ai(llm), text, role, facts)
     except LLMError as exc:
-        raise ServiceError("ai_failed", f"the AI couldn't help right now ({exc})", 502) from exc
+        raise _ai_failed(exc) from exc
     problem = rewrite_problem(text, out["text"], facts, draft=True)
     if problem and problem != "unchanged":
         return {"text": "", "question": out["question"], "rejected": f"The suggestion was not used: it {problem}."}
@@ -145,7 +153,7 @@ async def write_summary(llm: LLMProvider | None, doc: ResumeDocument) -> str:
     try:
         summary = await llm_assist.write_summary(_needs_ai(llm), text)
     except LLMError as exc:
-        raise ServiceError("ai_failed", f"the AI couldn't help right now ({exc})", 502) from exc
+        raise _ai_failed(exc) from exc
     if not numbers_in(summary) <= numbers_in(text) or not set(extract_skills(summary)) <= set(extract_skills(text)):
         raise ServiceError("ai_failed", "the suggested summary mentioned something not on your resume, so it was not used; try again", 502)
     return summary

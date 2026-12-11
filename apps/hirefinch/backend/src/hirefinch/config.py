@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Literal
 
 from agents_core.llm import LLMSettings
-from pydantic import SecretStr, model_validator
+from pydantic import Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # The product name shown to users (web app, emails, authenticator). Change it here to rebrand.
@@ -59,6 +59,12 @@ class Settings(BaseSettings):
     llm_temperature: str | None = None
     # Background scheduler (discovery, outbox, digest). Off in tests.
     scheduler_enabled: bool = True
+    # api: serve requests only, never run the scheduler. worker: run the scheduler, serving only the health
+    # checks. all: both, in one process (one machine, or SQLite).
+    role: Literal["api", "worker", "all"] = "all"
+    # AI requests each user may make per UTC day, with their own key (0: no limit). A guard against runaway
+    # loops and abuse; every user's AI calls go to the provider they set up under Integrations.
+    ai_daily_requests: int = Field(default=300, ge=0)
     log_format: Literal["text", "json"] = "text"  # json: one object per line, for a log collector
     scheduler_tick_seconds: int = 30
 

@@ -3,6 +3,7 @@ import { useState } from "react";
 import { api } from "../api/client";
 import type { TwoFactorSetup } from "../api/types";
 import { useMe } from "../auth";
+import { AIUsage } from "../components/AIUsage";
 import { ExtensionKeys } from "../components/ExtensionKeys";
 import { Alert, Badge, Button, Card, ErrorText, Field, PageHeader, TextInput, formatDate, useAction } from "../components/ui";
 import { BRAND } from "../brand";
@@ -40,6 +41,7 @@ export function AccountPage() {
         <TwoFactor enabled={!!me.two_factor} codesLeft={me.recovery_codes_left ?? 0} email={me.email} />
         <ChangePassword />
         <ExtensionKeys />
+        <AIUsage />
         <DeleteAccount isSuperadmin={me.role === "superadmin"} />
       </div>
     </>

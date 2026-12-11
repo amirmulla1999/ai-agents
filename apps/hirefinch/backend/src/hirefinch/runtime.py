@@ -71,6 +71,10 @@ class Runtime:
             llm, llm_error = self.llm_override, None
         else:
             llm, llm_error = integrations.build_llm(self.settings, self.box, await integrations.get_row(db, user_id, "llm"))
+        if llm is not None:
+            from .services.ai_budget import BudgetedLLM
+
+            llm = BudgetedLLM(llm, self.limiter, user_id, self.settings.ai_daily_requests)
         routes: dict[str, Route] = {"manual": ManualRoute(), "email": EmailRoute(sender)}
         if self.settings.mock_enabled:
             routes["mock"] = MockATS(self.settings.data_dir / "mock_ats" / f"{user_id}.json")

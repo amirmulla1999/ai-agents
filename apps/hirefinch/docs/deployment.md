@@ -120,12 +120,23 @@ supported: restore the backup instead.
 
 ## 8. Scaling
 
-- The production overlay runs Redis, so sign-in rate limits are shared by every backend instance.
-  If Redis is down, each instance falls back to its own counters, and account lockout stays in the
-  database.
-- Run the scheduler in exactly one instance. Every extra API instance gets
-  `HIREFINCH_SCHEDULER_ENABLED=false`. Scheduled tasks also hold a database lease, renewed every
-  10 minutes while they run, so two schedulers never run the same task at once even by mistake.
+- The production overlay runs Redis, so sign-in limits and AI budgets are shared by every backend
+  instance. If Redis is down, each instance falls back to its own counters.
+- `HIREFINCH_ROLE` splits the work:
+  - `api` serves requests and never runs the scheduler;
+  - `worker` runs the scheduler and the startup recovery of interrupted submissions, and answers only
+    `/healthz`, `/healthz/scheduler` and `/readyz`;
+  - `all` (the default) does both in one process, as at home.
+
+  The production overlay runs the API as `api` and one `worker` container from the same image. Scale
+  the API with `docker compose ... up -d --scale backend=3`, and keep exactly one worker. Scheduled
+  tasks also hold a database lease, renewed every 10 minutes while they run, so two schedulers never
+  run the same task at once even by mistake.
+- AI budget: `HIREFINCH_AI_DAILY_REQUESTS` (default 300, 0 for no limit) caps each user's AI requests
+  per UTC day, against the AI provider they set up. Over it, the AI-only writing helpers answer 429,
+  and everything else (tailoring, emails, the assistant, scheduled runs) carries on without AI. The
+  count lives in Redis, or in memory without it, so a restart resets it. Users see today's count on
+  their Account page.
 - Several instances need PostgreSQL. With SQLite there is only ever one instance.
 - Migrations take a PostgreSQL advisory lock: containers that start together wait for each other.
   One applies the migrations, and the others find the schema current.
@@ -137,8 +148,8 @@ supported: restore the backup instead.
   checks only the database, so it suits every instance.
 - Set `HIREFINCH_LOG_FORMAT=json` to log one JSON object per line for a log collector. Every line
   carries the request ID, which is also returned as `X-Request-ID`.
-- Discovery and resume generation run per user, one after another. With many active users, raise
-  the minimum discovery interval in Limits, or move the scheduler to a separate worker container.
+- Discovery and resume generation run per user, one after another, in the worker. With many active
+  users, raise the minimum discovery interval in Limits.
 
 ## 9. Before you invite other people
 

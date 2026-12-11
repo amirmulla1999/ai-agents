@@ -2,16 +2,41 @@
 #   docker compose --env-file .env -f apps/hirefinch/docker-compose.yml -f apps/hirefinch/docker-compose.prod.yml up -d --build
 # Required in .env: HIREFINCH_DOMAIN, HIREFINCH_DB_PASSWORD, HIREFINCH_SECRET_KEY, HIREFINCH_ENCRYPTION_KEYS,
 # HIREFINCH_SUPERADMIN_EMAIL. The backend refuses to start if any production requirement is missing.
+x-production: &production
+  HIREFINCH_ENVIRONMENT: production
+  HIREFINCH_PUBLIC_URL: https://${HIREFINCH_DOMAIN:?set HIREFINCH_DOMAIN in .env}
+  HIREFINCH_COOKIE_SECURE: "true"
+  HIREFINCH_ALLOW_PRIVATE_HOSTS: "false"
+  # Sign-in limits and AI budgets shared by every backend instance.
+  HIREFINCH_REDIS_URL: redis://redis:6379/0
+
 services:
   backend:
+    image: hirefinch-backend:latest  # built once, also run as the worker
     environment:
-      HIREFINCH_ENVIRONMENT: production
-      HIREFINCH_PUBLIC_URL: https://${HIREFINCH_DOMAIN:?set HIREFINCH_DOMAIN in .env}
-      HIREFINCH_COOKIE_SECURE: "true"
-      HIREFINCH_ALLOW_PRIVATE_HOSTS: "false"
-      # Sign-in rate limits shared by every backend instance.
-      HIREFINCH_REDIS_URL: redis://redis:6379/0
+      <<: *production
+      HIREFINCH_ROLE: api  # scheduled work runs in the worker below
     depends_on:
+      redis:
+        condition: service_healthy
+
+  # The scheduler (discovery, resumes, outbox, retention) in its own container from the same image, so a
+  # long run never slows requests. Exactly one: scheduled tasks also hold a database lease.
+  worker:
+    extends: {file: docker-compose.yml, service: backend}
+    image: hirefinch-backend:latest
+    environment:
+      <<: *production
+      HIREFINCH_ROLE: worker
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/healthz/scheduler')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 120s
+    depends_on:
+      backend:
+        condition: service_healthy
       redis:
         condition: service_healthy
 
@@ -24,7 +49,8 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
-    # No ports published: only the backend reaches it. It holds only short-lived rate-limit counters.
+    # No ports published: only the backend and worker reach it. It holds only counters: rate limits, and
+    # today's AI requests per user (lost on restart, which only resets them).
 
   frontend:
     ports: !reset []  # only Caddy is reachable from outside

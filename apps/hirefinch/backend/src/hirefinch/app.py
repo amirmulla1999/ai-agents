@@ -35,21 +35,29 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
     configure_logs(settings.log_format)
     rt = runtime or build_runtime(settings)
 
+    schedules = settings.role != "api"  # the worker (or the one process) owns scheduled work and recovery
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with rt.sessionmaker() as db:
-            # Before anything else can submit. SQLite means a single instance: every "started" attempt is ours
-            # and was interrupted. With PostgreSQL other instances may be mid-submit, so only stale ones;
-            # the scheduler's outbox task picks up the rest later.
-            single = settings.db_url.startswith("sqlite")
-            recovered = await recover_incomplete(db, older_than=None if single else RECOVERY_GRACE)
+            recovered = 0
+            if schedules:
+                # Before anything else can submit. SQLite means a single instance: every "started" attempt is
+                # ours and was interrupted. With PostgreSQL other instances may be mid-submit, so only stale
+                # ones; the scheduler's outbox task picks up the rest later.
+                single = settings.db_url.startswith("sqlite")
+                recovered = await recover_incomplete(db, older_than=None if single else RECOVERY_GRACE)
             await ensure_superadmin_role(db, settings)
             await db.commit()
         if recovered:
             log.warning("%d interrupted submission(s) need verification; none were resubmitted", recovered)
-        await ensure_tasks(rt)
+        task = None
+        if schedules:
+            await ensure_tasks(rt)
         stop = asyncio.Event()
-        task = asyncio.create_task(run_forever(rt, stop)) if settings.scheduler_enabled else None
+        if schedules and settings.scheduler_enabled:
+            task = asyncio.create_task(run_forever(rt, stop))
+        log.info("started as %s%s", settings.role, "" if task else " (scheduler off)")
         yield
         stop.set()
         if task is not None:
@@ -117,6 +125,7 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
             return JSONResponse({"status": "database unavailable"}, status_code=503)
         return JSONResponse({"status": "ready"})
 
-    for router in ROUTERS:
-        app.include_router(router)
+    if settings.role != "worker":  # a worker answers only the health checks above
+        for router in ROUTERS:
+            app.include_router(router)
     return app

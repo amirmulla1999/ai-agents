@@ -42,13 +42,17 @@ class MemoryLimiter:
         hits.append(now)
         return True
 
-    async def blocked(self, key: str, limit: int, window: int) -> bool:
-        """Whether ``key`` has used its ``limit`` in the last ``window`` seconds, without counting a hit."""
+    async def count(self, key: str, window: int) -> int:
+        """Hits on ``key`` in the last ``window`` seconds, without counting one."""
         hits = self._hits.get(key)
         if not hits:
-            return False
+            return 0
         now = time.monotonic()
-        return sum(1 for t in hits if now - t <= window) >= limit
+        return sum(1 for t in hits if now - t <= window)
+
+    async def blocked(self, key: str, limit: int, window: int) -> bool:
+        """Whether ``key`` has used its ``limit`` in the last ``window`` seconds, without counting a hit."""
+        return await self.count(key, window) >= limit
 
     def clear(self) -> None:
         self._hits.clear()
@@ -72,14 +76,16 @@ class RedisLimiter:
             return await self._fallback.hit(key, limit, window)
         return int(count) <= limit
 
-    async def blocked(self, key: str, limit: int, window: int) -> bool:
+    async def count(self, key: str, window: int) -> int:
         bucket = f"hirefinch:rl:{key}:{int(time.time() // window)}"
         try:
-            count = await self._redis.get(bucket)
+            return int(await self._redis.get(bucket) or 0)
         except Exception as exc:
             log.warning("rate limiter falling back to memory: %s", exc.__class__.__name__)
-            return await self._fallback.blocked(key, limit, window)
-        return int(count or 0) >= limit
+            return await self._fallback.count(key, window)
+
+    async def blocked(self, key: str, limit: int, window: int) -> bool:
+        return await self.count(key, window) >= limit
 
     def clear(self) -> None:
         self._fallback.clear()

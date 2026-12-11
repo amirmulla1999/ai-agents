@@ -12,13 +12,14 @@ from sqlalchemy import select
 
 from ..connectors.base import Support
 from ..connectors.catalog import BY_KEY, CATALOG
-from ..db import JobSource
+from ..db import JobSource, utcnow
 from ..domain import AutomationPolicy, Preferences, Profile
 from ..errors import ServiceError
 from ..notifications.email import OutgoingEmail, message_id_for
 from ..services import company_finder
 from ..services import integrations as integ
 from ..services import settings_store as store
+from ..services.ai_budget import BudgetExceeded, next_reset, used_today
 from ..services.audit import record
 from ..services.source_config import validate_source_config
 from ..services.jobs import ensure_sources, load_candidate, run_source
@@ -360,12 +361,22 @@ async def llm_models(body: ModelsBody, request: Request, db: DB, rt: URT, app_rt
     return {"models": [m.as_dict() for m in models], "recommended": next((m.id for m in models if m.recommended), None)}
 
 
+@router.get("/ai-usage")
+async def ai_usage(user: CurrentUser, app_rt: RT) -> dict:
+    """Today's AI requests against the daily limit (0: no limit), and when the count starts again."""
+    limit = app_rt.settings.ai_daily_requests
+    used = await used_today(app_rt.limiter, user.id)
+    return {"used": min(used, limit) if limit else used, "limit": limit, "resets_at": next_reset(utcnow()).isoformat()}
+
+
 @router.post("/integrations/llm/test")
 async def test_llm(db: DB, rt: URT, app_rt: RT) -> dict:
     if rt.llm is None:
         return {"ok": False, "message": rt.llm_error or "no AI provider set up"}
     try:
         reply = await asyncio.wait_for(rt.llm.complete_json([Message("user", 'Reply with the JSON {"ok": true}.')]), 30)
+    except BudgetExceeded as exc:  # the key may be fine: leave its checked state alone
+        return {"ok": False, "message": str(exc)}
     except Exception as exc:  # report, never raise: this is a diagnostic
         app_rt.mark_llm_verified(rt.user_id, False)
         return {"ok": False, "message": f"{exc.__class__.__name__}: {str(exc)[:200]}"}
