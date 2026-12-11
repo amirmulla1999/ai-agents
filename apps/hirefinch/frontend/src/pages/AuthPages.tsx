@@ -8,6 +8,7 @@ import type { AccountType } from "../api/organizations";
 import type { AuthMessage, LoginResponse } from "../api/types";
 import { AuthButtonLink, AuthInput, AuthLink, AuthShell, DevLink, FormError, FormSuccess, GoogleButton, SubmitButton } from "../components/AuthShell";
 import { BRAND } from "../brand";
+import { PrivacyContact } from "../components/PrivacyContact";
 
 function Pill({ icon: Icon, children }: { icon: typeof Lock; children: string }) {
   return (
@@ -403,6 +404,7 @@ export function PrivacyPage() {
           <h3 className="font-semibold text-slate-900">Deleting your data</h3>
           <p className="mt-1">Account → Delete account removes your account and everything in it, including uploaded and generated files. It cannot be undone.</p>
         </section>
+        <PrivacyContact />
       </div>
       <p className="mt-8 text-center text-sm text-slate-600">
         <AuthLink to="/register">Create an account</AuthLink> · <AuthLink to="/login">Sign in</AuthLink>

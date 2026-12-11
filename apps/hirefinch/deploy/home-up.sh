@@ -36,11 +36,14 @@ move_secret() {  # $1: old file in data/, $2: its name in secrets/. Copied, chec
 }
 
 write_env() {  # $1: public URL
+    privacy=$(env_value HIREFINCH_PRIVACY_CONTACT_EMAIL)
     umask 077
     {
         echo "HIREFINCH_PUBLIC_URL=$1"
         echo "HIREFINCH_SECRET_KEY=$(env_value HIREFINCH_SECRET_KEY)"
         echo "HIREFINCH_SUPERADMIN_EMAIL=$(env_value HIREFINCH_SUPERADMIN_EMAIL)"
+        # Published on the privacy notice; the superadmin's address unless the .env names another.
+        echo "HIREFINCH_PRIVACY_CONTACT_EMAIL=${privacy:-$(env_value HIREFINCH_SUPERADMIN_EMAIL)}"
         echo "HIREFINCH_ENCRYPTION_KEYS=$(cat "$SECRETS/encryption_key")"
     } > "$SECRETS/api.env.tmp"
     mv "$SECRETS/api.env.tmp" "$SECRETS/api.env"

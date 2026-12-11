@@ -176,7 +176,7 @@ async def test_every_private_route_requires_sign_in(app):
     public = {"/api/auth/csrf", "/api/auth/me", "/api/auth/register", "/api/auth/verify-email",
               "/api/auth/resend-verification", "/api/auth/login", "/api/auth/logout", "/api/auth/forgot-password",
               "/api/auth/reset-password", "/api/auth/login/2fa", "/api/auth/google/config", "/api/auth/google/start",
-              "/api/auth/google/callback", "/healthz", "/readyz"}
+              "/api/auth/google/callback", "/api/privacy/contact", "/healthz", "/readyz"}
     async with app.router.lifespan_context(app):
         c = await anon(app)
         from hirefinch.api import ROUTERS

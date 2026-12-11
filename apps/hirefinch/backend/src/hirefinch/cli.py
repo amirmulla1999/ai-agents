@@ -247,6 +247,32 @@ async def _recover(_: argparse.Namespace) -> None:
     await rt.close()
 
 
+async def _sign_out_all(args: argparse.Namespace) -> None:
+    from .services.incident import sign_out_everyone
+
+    rt = build_runtime(get_settings())
+    async with rt.sessionmaker() as db:
+        counts = await sign_out_everyone(db, api_keys=args.api_keys, apply=args.yes)
+        await db.commit()
+    await rt.close()
+    what = ", ".join(f"{n} {k.replace('_', ' ')}" for k, n in counts.items())
+    print(f"ended: {what}" if args.yes else f"would end: {what} (run again with --yes to do it)")
+
+
+async def _reencrypt(args: argparse.Namespace) -> None:
+    from .services.incident import reencrypt_secrets
+
+    rt = build_runtime(get_settings())
+    async with rt.sessionmaker() as db:
+        result = await reencrypt_secrets(db, rt.box, apply=args.yes)
+        await db.commit()
+    await rt.close()
+    verb = "re-encrypted" if args.yes else "would re-encrypt (run again with --yes to do it)"
+    print(f"{verb}: {result['reencrypted']} stored secrets with the first key in HIREFINCH_ENCRYPTION_KEYS")
+    if result["unreadable"]:
+        print(f"no configured key opens: {', '.join(result['unreadable'])}; keep the old key until these are re-entered")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="hirefinch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -275,11 +301,17 @@ def main() -> None:
     with_email(sub.add_parser("rescore", help="re-parse and re-score jobs not yet applied to"))
     regen = with_email(sub.add_parser("regenerate-resumes", help="new resume versions for queued jobs"))
     regen.add_argument("--job", type=int, help="only this job id")
+    out = sub.add_parser("sign-out-everyone", help="end every session (security incident); counts only without --yes")
+    out.add_argument("--api-keys", action="store_true", help="also revoke every browser-extension key")
+    out.add_argument("--yes", action="store_true")
+    enc = sub.add_parser("reencrypt-secrets", help="re-encrypt stored secrets with the newest key; counts only without --yes")
+    enc.add_argument("--yes", action="store_true")
     args = parser.parse_args()
     handler = {"create-superadmin": _create_superadmin, "set-password": _set_password,
                "import-env-integrations": _import_env, "load-config": _load_config, "upload-resume": _upload,
                "run": _run, "tick": _tick, "recover": _recover, "rescore": _rescore,
-               "regenerate-resumes": _regenerate}[args.command]
+               "regenerate-resumes": _regenerate, "sign-out-everyone": _sign_out_all,
+               "reencrypt-secrets": _reencrypt}[args.command]
     asyncio.run(handler(args))
 
 
