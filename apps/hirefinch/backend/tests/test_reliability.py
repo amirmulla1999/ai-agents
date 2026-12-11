@@ -102,6 +102,9 @@ async def test_crash_during_submission_is_recovered_without_resubmitting(urt, re
         await db.execute(update(JobPosting).where(JobPosting.id == job_id).values(status=JobStatus.APPLICATION_IN_PROGRESS))
         await db.commit()
     async with urt.sessionmaker() as db:
+        # Another instance may be mid-submit: a fresh attempt is left alone when a grace period is given.
+        assert await apps.recover_incomplete(db, older_than=timedelta(minutes=15)) == 0
+    async with urt.sessionmaker() as db:
         assert await apps.recover_incomplete(db) == 1
         await db.commit()
     report = await advance_all(urt)  # the pipeline must not touch it

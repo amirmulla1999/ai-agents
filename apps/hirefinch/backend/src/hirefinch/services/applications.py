@@ -429,9 +429,14 @@ async def confirm_manual(db: AsyncSession, rt: Runtime, app: Application, refere
     await _record_success(db, job, app, attempt, result, rt.settings.artifacts_dir / "users" / str(app.user_id) / "application_records")
 
 
-async def recover_incomplete(db: AsyncSession) -> int:
-    """On startup: attempts left STARTED by a crash become UNKNOWN, and their jobs wait for you."""
-    attempts = (await db.scalars(select(ApplicationAttempt).where(ApplicationAttempt.status == AttemptStatus.STARTED))).all()
+async def recover_incomplete(db: AsyncSession, *, older_than: timedelta | None = None) -> int:
+    """Attempts left STARTED by a crash become UNKNOWN, and their jobs wait for you.
+
+    With several instances, ``older_than`` leaves alone attempts another instance may still be making."""
+    query = select(ApplicationAttempt).where(ApplicationAttempt.status == AttemptStatus.STARTED)
+    if older_than is not None:
+        query = query.where(ApplicationAttempt.started_at < utcnow() - older_than)
+    attempts = (await db.scalars(query)).all()
     for attempt in attempts:
         attempt.status, attempt.error = AttemptStatus.UNKNOWN, "process stopped during submission"
         attempt.finished_at = utcnow()

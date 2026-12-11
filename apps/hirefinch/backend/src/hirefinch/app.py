@@ -19,7 +19,9 @@ from .config import Settings, get_settings
 from .db import paths
 from .errors import ServiceError
 from .runtime import Runtime, build_runtime
-from .scheduler import ensure_tasks, run_forever
+from .logs import RequestIdMiddleware
+from .logs import configure as configure_logs
+from .scheduler import RECOVERY_GRACE, ensure_tasks, run_forever, scheduler_problems
 from .services.applications import recover_incomplete
 from .services.accounts import ensure_superadmin_role
 from .config import BRAND
@@ -30,13 +32,17 @@ log = logging.getLogger(__name__)
 def create_app(settings: Settings | None = None, *, runtime: Runtime | None = None) -> FastAPI:
     settings = settings or get_settings()
     paths.configure(settings.data_dir, settings.artifacts_dir)
-    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    configure_logs(settings.log_format)
     rt = runtime or build_runtime(settings)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         async with rt.sessionmaker() as db:
-            recovered = await recover_incomplete(db)  # before anything else can submit
+            # Before anything else can submit. SQLite means a single instance: every "started" attempt is ours
+            # and was interrupted. With PostgreSQL other instances may be mid-submit, so only stale ones;
+            # the scheduler's outbox task picks up the rest later.
+            single = settings.db_url.startswith("sqlite")
+            recovered = await recover_incomplete(db, older_than=None if single else RECOVERY_GRACE)
             await ensure_superadmin_role(db, settings)
             await db.commit()
         if recovered:
@@ -58,6 +64,7 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
     app.state.settings = settings
     app.state.runtime = rt
     app.add_middleware(SecurityMiddleware)
+    app.add_middleware(RequestIdMiddleware)  # outermost: every log line of a request carries its ID
 
     @app.exception_handler(ServiceError)
     async def service_error(_: Request, exc: ServiceError) -> JSONResponse:
@@ -93,6 +100,13 @@ def create_app(settings: Settings | None = None, *, runtime: Runtime | None = No
     @app.get("/healthz")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.get("/healthz/scheduler")
+    async def scheduler_health() -> JSONResponse:
+        """For an uptime check on the instance that runs the scheduler: 503 when a task is overdue or its lease is stuck."""
+        problems = await scheduler_problems(rt)
+        return JSONResponse({"status": "ok" if not problems else "degraded", "problems": problems},
+                            status_code=200 if not problems else 503)
 
     @app.get("/readyz")
     async def ready() -> JSONResponse:

@@ -59,6 +59,7 @@ class Settings(BaseSettings):
     llm_temperature: str | None = None
     # Background scheduler (discovery, outbox, digest). Off in tests.
     scheduler_enabled: bool = True
+    log_format: Literal["text", "json"] = "text"  # json: one object per line, for a log collector
     scheduler_tick_seconds: int = 30
 
     # Email: "file" writes .eml files to data_dir/mailbox and sends nothing; "smtp" and "gmail_api"

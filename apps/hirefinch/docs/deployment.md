@@ -122,8 +122,21 @@ supported: restore the backup instead.
 
 - The production overlay runs Redis, so sign-in rate limits are shared by every backend instance.
   If Redis is down, each instance falls back to its own counters, and account lockout stays in the
-  database. Scheduled tasks use database leases, so several instances never run the same task at
-  once. For many users, run one extra backend with `HIREFINCH_SCHEDULER_ENABLED=false` per API replica.
+  database.
+- Run the scheduler in exactly one instance. Every extra API instance gets
+  `HIREFINCH_SCHEDULER_ENABLED=false`. Scheduled tasks also hold a database lease, renewed every
+  10 minutes while they run, so two schedulers never run the same task at once even by mistake.
+- Several instances need PostgreSQL. With SQLite there is only ever one instance.
+- Migrations take a PostgreSQL advisory lock: containers that start together wait for each other.
+  One applies the migrations, and the others find the schema current.
+- Interrupted submissions: at startup an instance marks only submissions older than 15 minutes as
+  interrupted, so it never touches one another instance is still making. The scheduler's outbox
+  task catches the rest. With SQLite every interrupted submission is marked at startup.
+- Point an uptime check at `/healthz/scheduler` on the instance that runs the scheduler. It answers
+  503 when a task is overdue, a lease was never released, or a task's last run failed. `/readyz`
+  checks only the database, so it suits every instance.
+- Set `HIREFINCH_LOG_FORMAT=json` to log one JSON object per line for a log collector. Every line
+  carries the request ID, which is also returned as `X-Request-ID`.
 - Discovery and resume generation run per user, one after another. With many active users, raise
   the minimum discovery interval in Limits, or move the scheduler to a separate worker container.
 

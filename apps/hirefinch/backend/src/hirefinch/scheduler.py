@@ -10,6 +10,7 @@ only to that user.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
@@ -29,6 +30,10 @@ log = logging.getLogger(__name__)
 
 DEFAULT_TASKS = {"discovery": 15, "outbox": 2, "digest": 30, "reconcile": 60, "retention": 1440}
 LEASE = timedelta(minutes=30)
+RECOVERY_GRACE = timedelta(minutes=15)  # longer than any submission takes
+RENEW_EVERY = LEASE / 3  # a long run keeps its lease, so another instance never starts the same task
+# Users whose part of the running task failed, so the task is recorded as partly failed, not "ok".
+_failed_users: contextvars.ContextVar[list[int] | None] = contextvars.ContextVar("failed_users", default=None)
 
 
 async def ensure_tasks(rt: Runtime) -> None:
@@ -57,6 +62,8 @@ async def _for_each_user(rt: Runtime, job) -> list[str]:  # noqa: ANN001
         except Exception as exc:
             log.exception("scheduled work failed for user %s", user_id)
             out.append(f"u{user_id}: failed ({exc.__class__.__name__})")
+            if (failed := _failed_users.get()) is not None:
+                failed.append(user_id)
     return out
 
 
@@ -99,6 +106,8 @@ async def _reconcile(rt: Runtime) -> str:
 
 async def run_task(rt: Runtime, key: str) -> str:
     per_user = {"discovery": _discovery, "outbox": _outbox, "digest": _digest}
+    if key == "outbox":
+        await _recover_stale_submissions(rt)
     if key in per_user:
         results = await _for_each_user(rt, per_user[key])
         return "; ".join(results)[:1000] or "no active users"
@@ -109,6 +118,23 @@ async def run_task(rt: Runtime, key: str) -> str:
 
         return await run_retention(rt)
     return "unknown task"
+
+
+async def _recover_stale_submissions(rt: Runtime) -> None:
+    """Submissions left "started" by an instance that stopped. Only old ones: another instance may be mid-submit."""
+    from .services.applications import recover_incomplete
+
+    async with rt.sessionmaker() as db:
+        if await recover_incomplete(db, older_than=RECOVERY_GRACE):
+            await db.commit()
+
+
+async def _keep_lease(rt: Runtime, task_id: int) -> None:
+    while True:
+        await asyncio.sleep(RENEW_EVERY.total_seconds())
+        async with rt.sessionmaker() as db:
+            await db.execute(update(ScheduledTask).where(ScheduledTask.id == task_id).values(lease_until=utcnow() + LEASE))
+            await db.commit()
 
 
 async def tick(rt: Runtime) -> list[str]:
@@ -128,8 +154,13 @@ async def tick(rt: Runtime) -> list[str]:
             if claimed.rowcount != 1:  # type: ignore[attr-defined]
                 continue
         status, detail = "ok", ""
+        failed_users: list[int] = []
+        token = _failed_users.set(failed_users)
+        renew = asyncio.create_task(_keep_lease(rt, task.id))
         try:
             detail = await run_task(rt, task.key)
+            if failed_users:
+                status = "partial"
         except asyncio.CancelledError:  # shutting down mid-run: free the lease so the next start runs it, not in 30 minutes
             async with rt.sessionmaker() as db:
                 await db.execute(update(ScheduledTask).where(ScheduledTask.id == task.id).values(lease_until=None))
@@ -138,6 +169,9 @@ async def tick(rt: Runtime) -> list[str]:
         except Exception as exc:
             log.exception("scheduled task %s failed", task.key)
             status, detail = "failed", f"{exc.__class__.__name__}: {exc}"[:1000]
+        finally:
+            renew.cancel()
+            _failed_users.reset(token)
         async with rt.sessionmaker() as db:
             row = await db.get(ScheduledTask, task.id)
             if row is not None:
@@ -162,3 +196,19 @@ async def run_forever(rt: Runtime, stop: asyncio.Event) -> None:
             await asyncio.wait_for(stop.wait(), timeout=rt.settings.scheduler_tick_seconds)
         except TimeoutError:
             pass
+
+
+async def scheduler_problems(rt: Runtime) -> list[str]:
+    """Tasks that are overdue (no instance is running the scheduler, or it is stuck) or whose last run failed."""
+    now = utcnow()
+    problems = []
+    async with rt.sessionmaker() as db:
+        for task in (await db.scalars(select(ScheduledTask).where(ScheduledTask.enabled.is_(True)))).all():
+            late = now - aware(task.next_run_at)
+            if task.lease_until is None and late > timedelta(minutes=task.interval_minutes) + timedelta(minutes=10):
+                problems.append(f"{task.key}: overdue by {int(late.total_seconds() // 60)} min")
+            elif task.lease_until is not None and aware(task.lease_until) < now:
+                problems.append(f"{task.key}: lease expired without being released")
+            if task.last_status == "failed":
+                problems.append(f"{task.key}: last run failed: {(task.last_error or '')[:200]}")
+    return problems
