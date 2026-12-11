@@ -9,6 +9,7 @@
 #   - secrets/ (the encryption key, tunnel token, settings): save secrets/encryption_key once in a password
 #     manager. Without it, the saved SMTP passwords, AI keys and Gmail tokens in a backup cannot be read.
 #   - data/tailscale (this PC's Tailscale identity).
+#   - data/backups (database copies taken by hand before past upgrades: backups themselves, and large).
 # Copy the archive off this PC as well (another disk, or cloud storage): a backup on the same disk does not
 # survive losing that disk. Old archives are never deleted here; remove the ones you no longer need.
 set -euo pipefail
@@ -44,7 +45,7 @@ dirs=(data)
 if [[ -d "$ARTIFACTS" ]]; then dirs+=(artifacts); fi
 tar cf "$work/backup.tar" -C "$HERE" \
     --exclude='data/hirefinch.db' --exclude='data/hirefinch.db-wal' --exclude='data/hirefinch.db-shm' \
-    --exclude='data/tailscale' --exclude='data/.encryption_key' --exclude='data/home.env' \
+    --exclude='data/tailscale' --exclude='data/backups' --exclude='data/.encryption_key' --exclude='data/home.env' \
     --exclude='data/cloudflare.token' --exclude='data/tailscale.key' "${dirs[@]}"
 tar rf "$work/backup.tar" -C "$work" --transform 's,^hirefinch\.db$,data/hirefinch.db,' hirefinch.db
 gzip -c "$work/backup.tar" > "$archive.part"
