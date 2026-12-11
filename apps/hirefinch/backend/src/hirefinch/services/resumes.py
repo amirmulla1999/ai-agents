@@ -51,7 +51,8 @@ async def store_master(db: AsyncSession, settings: Settings, user_id: int, data:
     if len(data) > MAX_UPLOAD_BYTES:
         raise ServiceError("too_large", "resume files must be 5 MB or smaller", 413)
     try:
-        fmt, parsed = await asyncio.to_thread(parse_resume, data, filename)  # PDF parsing is slow: off the event loop
+        # PDF parsing is slow: off the event loop
+        fmt, parsed = await asyncio.to_thread(parse_resume, data, filename, ocr=settings.ocr_enabled)
     except ResumeParseError as exc:
         raise ServiceError("invalid_resume", str(exc), 422) from exc
     digest = hashlib.sha256(data).hexdigest()
@@ -163,14 +164,14 @@ async def remove(db: AsyncSession, user_id: int, master_id: int) -> str:
     return "deleted"
 
 
-async def reread(db: AsyncSession, user_id: int, master_id: int) -> ResumeMaster:
+async def reread(db: AsyncSession, user_id: int, master_id: int, *, ocr: bool = False) -> ResumeMaster:
     """Read a stored resume again with the current reader (after the reader improves). Your own
     corrections, if any, are kept and still win."""
     master = await db.get(ResumeMaster, master_id)
     if master is None or master.user_id != user_id or master.archived_at is not None:
         raise ServiceError("not_found", "resume not found", 404)
     try:
-        _, parsed = await asyncio.to_thread(parse_resume, Path(master.file_path).read_bytes(), master.filename)
+        _, parsed = await asyncio.to_thread(parse_resume, Path(master.file_path).read_bytes(), master.filename, ocr=ocr)
     except FileNotFoundError as exc:
         raise ServiceError("file_missing", "the stored file for this resume is missing; upload it again", 410) from exc
     except ResumeParseError as exc:

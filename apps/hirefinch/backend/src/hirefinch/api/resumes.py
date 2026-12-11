@@ -91,8 +91,8 @@ async def delete_master(master_id: int, db: DB, user: CurrentUser) -> dict:
 
 
 @router.post("/masters/{master_id}/reread")
-async def reread_master(master_id: int, db: DB, user: CurrentUser) -> dict:
-    master = await service.reread(db, user.id, master_id)
+async def reread_master(master_id: int, db: DB, rt: URT, user: CurrentUser) -> dict:
+    master = await service.reread(db, user.id, master_id, ocr=rt.settings.ocr_enabled)
     await db.commit()
     return master_out(master, full=True)
 

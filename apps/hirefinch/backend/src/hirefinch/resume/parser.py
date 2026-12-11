@@ -9,9 +9,14 @@ from __future__ import annotations
 
 import io
 import re
+import shutil
+import subprocess
+import tempfile
 import zipfile
+from collections import Counter
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 from ..domain import Bullet, Contact, ExperienceEntry, ExtraSection, ProjectEntry, ResumeDocument, SkillGroup
 from ..text import clean_whitespace
@@ -60,10 +65,103 @@ def pdf_lines(data: bytes) -> list[Line]:
         reader = pypdf.PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise ResumeParseError("encrypted PDFs are not supported")
-        text = "\n".join((page.extract_text() or "") for page in reader.pages[:10])
+        text = "\n".join(_page_text(page) for page in reader.pages[:10])
     except pypdf.errors.PdfReadError as exc:
         raise ResumeParseError(f"could not read PDF: {exc}") from exc
     return _text_lines(text)
+
+
+def _page_text(page) -> str:  # noqa: ANN001
+    """The page's text in reading order. A two-column page (a sidebar beside the main column) is read one
+    column at a time; pypdf alone reads straight across, mixing the columns line by line."""
+    try:
+        layout = page.extract_text(extraction_mode="layout")
+    except Exception:  # layout mode is newer and stricter: fall back to the plain reading
+        layout = ""
+    if layout and (columns := split_columns(layout)) is not None:
+        return columns
+    return page.extract_text() or ""
+
+
+_GAP = re.compile(r"\S( {3,})(?=\S)")
+
+
+def split_columns(layout: str) -> str | None:
+    """Two columns in ``layout`` text (pypdf's layout mode keeps horizontal positions), read left column
+    then right column; ``None`` when the page is not in two columns.
+
+    The gutter is where text most often starts again after a wide gap. The page counts as two columns
+    only if at least three lines have text on both sides of it and a section heading sits right of it:
+    a single column with right-aligned dates has the first but never the second. Lines that cross the
+    gutter (a full-width name or contact line) are kept in place and split the page into bands; each
+    band is read left then right."""
+    lines = layout.split("\n")
+    starts: Counter[int] = Counter()
+    for ln in lines:
+        if m := _GAP.search(ln):
+            starts[m.end(1)] += 1
+        elif ln.strip() and len(ln) - len(ln.lstrip()) >= 12:  # text only in the right column
+            starts[len(ln) - len(ln.lstrip())] += 1
+    if not starts:
+        return None
+    width = max(len(ln) for ln in lines)
+    # A bullet glyph shifts a line's text by a character or two, so neighbours count towards a start.
+    gutter = max(starts, key=lambda x: sum(starts[x + d] for d in range(-1, 3)))
+    if not 0.2 * width <= gutter <= 0.8 * width:
+        return None
+    cut = gutter - 2
+
+    def fits(ln: str) -> bool:  # nothing crosses the gutter
+        return not ln[cut:gutter].strip()
+
+    both = sum(1 for ln in lines if fits(ln) and ln[:cut].strip() and ln[cut:].strip())
+    right_heading = any(fits(ln) and _heading(Line(ln[cut:].strip())) for ln in lines)
+    if both < 3 or not right_heading:
+        return None
+    out: list[str] = []
+    left: list[str] = []
+    right: list[str] = []
+    for ln in lines:
+        if not ln.strip():
+            continue
+        if fits(ln):
+            if ln[:cut].strip():
+                left.append(ln[:cut].strip())
+            if ln[cut:].strip():
+                right.append(ln[cut:].strip())
+        else:
+            out += left + right + [ln.strip()]
+            left, right = [], []
+    return "\n".join(out + left + right)
+
+
+OCR_PAGES = 5
+OCR_TIMEOUT = 90  # seconds per program run
+
+
+def ocr_available() -> bool:
+    return bool(shutil.which("pdftoppm") and shutil.which("tesseract"))
+
+
+def ocr_pdf_lines(data: bytes) -> list[Line]:
+    """Text of a scanned (image-only) PDF, read with Tesseract on this machine: nothing leaves it. The
+    first ``OCR_PAGES`` pages are rendered with poppler at 300 dpi, each program run is time-limited,
+    and the files live in a private temporary folder that is removed afterwards."""
+    if not ocr_available():
+        raise ResumeParseError("no text found; this looks like a scanned PDF, and reading scans is not installed here")
+    with tempfile.TemporaryDirectory(prefix="hirefinch-ocr-") as tmp:
+        folder = Path(tmp)
+        (folder / "in.pdf").write_bytes(data)
+        try:
+            subprocess.run(["pdftoppm", "-r", "300", "-gray", "-png", "-l", str(OCR_PAGES), "in.pdf", "page"],
+                           cwd=folder, check=True, capture_output=True, timeout=OCR_TIMEOUT)
+            pages = [subprocess.run(["tesseract", image.name, "stdout", "-l", "eng"], cwd=folder, check=True,
+                                    capture_output=True, timeout=OCR_TIMEOUT).stdout.decode("utf-8", "replace")
+                     for image in sorted(folder.glob("page*.png"))]
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+            raise ResumeParseError("could not read this scanned PDF; upload the original document instead") from exc
+    return _text_lines("\n".join(pages))
+
 
 
 def _text_lines(text: str) -> list[Line]:
@@ -216,6 +314,11 @@ def _strip_separators(text: str) -> str:
 # ---------------------------------------------------------------- parser
 
 
+def _single_item(text: str) -> bool:
+    """A short line with no list separators: one skill on its own line."""
+    return 0 < len(text.strip()) <= 30 and not re.search(r"[,;|•·▪:]", text)
+
+
 def _is_continuation(previous: str, line: Line) -> bool:
     """A wrapped line of the previous bullet, rather than a new entry heading."""
     if line.bullet:
@@ -312,13 +415,18 @@ class _Parser:
         # Collect each group's text first: a long line wraps mid-item ("Apache" / "Kafka"), so a wrapped
         # line joins the previous one before the list is split into items.
         raw: list[list[str]] = []
+        last = ""
         for line in body:
             if m := re.match(r"^([A-Za-z&/,+ .-]{2,40}):\s*(.+)$", line.text):
                 raw.append([m.group(1).strip(), m.group(2).strip()])
             elif raw:
-                raw[-1][1] = f"{raw[-1][1].rstrip()} {line.text.strip()}"
+                # A short line under another short one is its own item (a sidebar lists one skill per line);
+                # any other line is the previous one wrapping.
+                joint = ", " if _single_item(last) and _single_item(line.text) else " "
+                raw[-1][1] = f"{raw[-1][1].rstrip()}{joint}{line.text.strip()}"
             else:
                 raw.append(["Skills", line.text.strip()])
+            last = line.text
         self.doc.skills = [SkillGroup(name=name, items=_split_list(text)) for name, text in raw]
 
     def _blocks(self, body: list[Line]) -> list[tuple[list[str], list[str]]]:
@@ -326,10 +434,14 @@ class _Parser:
         blocks: list[tuple[list[str], list[str]]] = []
         heading: list[str] = []
         bullets: list[str] = []
-        for line in body:
+        for i, line in enumerate(body):
+            # PDFs often put right-aligned dates in their own text block, so they come out on the line under
+            # the title: a plain line followed by a short line of dates is a new role, not the bullet's tail.
+            nxt = body[i + 1] if i + 1 < len(body) else None
+            titled = nxt is not None and not nxt.bullet and len(nxt.text) <= 40 and bool(DATE_RANGE_RE.search(nxt.text))
             if line.bullet:
                 bullets.append(line.text)
-            elif bullets and _is_continuation(bullets[-1], line):
+            elif bullets and not titled and _is_continuation(bullets[-1], line):
                 bullets[-1] = f"{bullets[-1]} {line.text}"
             elif heading and _is_note(line.text):
                 # A sentence under a role heading ("Direct employee since 02/2024. Earlier worked on ... from
@@ -454,8 +566,17 @@ class _Parser:
             doc.warnings.append("no skills section found")
 
 
-def parse_resume(data: bytes, filename: str) -> tuple[str, ResumeDocument]:
+def parse_resume(data: bytes, filename: str, *, ocr: bool = False) -> tuple[str, ResumeDocument]:
+    """With ``ocr``, a PDF with no text (a scan) is read with Tesseract; see ``ocr_pdf_lines``."""
     fmt, lines = extract_lines(data, filename)
+    scanned = not lines and fmt == "pdf"
+    if scanned and ocr:
+        lines = ocr_pdf_lines(data)
     if not lines:
-        raise ResumeParseError("no text found; scanned (image-only) PDFs are not supported")
-    return fmt, _Parser(lines).run()
+        raise ResumeParseError("no text found even when reading the scan; upload the original document instead" if scanned and ocr
+                               else "no text found; this looks like a scanned (image-only) PDF: upload the original "
+                                    "document, or a PDF saved from Word or Google Docs")
+    doc = _Parser(lines).run()
+    if scanned:
+        doc.warnings.insert(0, "read from a scanned PDF: check names, dates and numbers")
+    return fmt, doc

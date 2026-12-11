@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     # api: serve requests only, never run the scheduler. worker: run the scheduler, serving only the health
     # checks. all: both, in one process (one machine, or SQLite).
     role: Literal["api", "worker", "all"] = "all"
+    # Read scanned (image-only) PDF resumes with Tesseract on this machine. Needs the tesseract and pdftoppm
+    # programs (the backend image has them when built with --build-arg WITH_OCR=true).
+    ocr_enabled: bool = False
     # AI requests each user may make per UTC day, with their own key (0: no limit). A guard against runaway
     # loops and abuse; every user's AI calls go to the provider they set up under Integrations.
     ai_daily_requests: int = Field(default=300, ge=0)

@@ -151,6 +151,17 @@ supported: restore the backup instead.
 - Discovery and resume generation run per user, one after another, in the worker. With many active
   users, raise the minimum discovery interval in Limits.
 
+## Reading scanned resumes (optional)
+
+A PDF that is only a picture of a page (a scan or a phone photo) has no text. By default, uploading one
+asks for the original document. To read scans instead:
+- build the backend image with `--build-arg WITH_OCR=true`, which adds Tesseract (about 30 MB);
+- set `HIREFINCH_OCR_ENABLED=true`.
+
+Scans are then read on the server itself; nothing is sent elsewhere. At most 5 pages are read, each
+step has a time limit, and the resume is marked "read from a scanned PDF" so the person checks it.
+Outside Docker, install the `tesseract` and `pdftoppm` (poppler) programs.
+
 ## 9. Before you invite other people
 
 - Publish real terms and a privacy notice. The bundled `/privacy` page is a plain summary, not legal

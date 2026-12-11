@@ -9,9 +9,13 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     HIREFINCH_DATA_DIR=/var/lib/hirefinch/data \
     HIREFINCH_ARTIFACTS_DIR=/var/lib/hirefinch/artifacts
 
-# TrueType fonts so generated PDFs embed real, selectable text; poppler for page previews.
+# TrueType fonts so generated PDFs embed real, selectable text; poppler for page previews. With
+# --build-arg WITH_OCR=true also Tesseract (about 30 MB), to read scanned PDF resumes on this machine when
+# HIREFINCH_OCR_ENABLED=true.
+ARG WITH_OCR=false
 RUN apt-get update \
     && apt-get install -y --no-install-recommends fonts-liberation poppler-utils \
+       $([ "$WITH_OCR" = "true" ] && echo tesseract-ocr tesseract-ocr-eng) \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
