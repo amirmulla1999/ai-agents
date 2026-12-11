@@ -1,5 +1,9 @@
 # Private data: database, master resumes, local mailbox, generated resumes and records.
 data/
+# Keys and tokens for the deployment shared from this PC (deploy/home-up.sh).
+secrets/
+# Archives written by deploy/home-backup.sh.
+backups/
 artifacts/**
 !artifacts/*/
 !artifacts/**/.gitkeep

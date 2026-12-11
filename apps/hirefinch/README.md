@@ -94,11 +94,30 @@ the web app build and tests. It never deploys on its own.
 **Share from your own PC** (free, no domain, no open ports): `make hirefinch-home-up` runs the API,
 the web app and a tunnel in Docker with restart policies. All services share one private network
 namespace, so nothing binds a port on the host. The tunnel is Tailscale Funnel when
-`data/tailscale.key` holds an auth key (a fixed `https://hirefinch.<tailnet>.ts.net` address), or a
+`secrets/tailscale.key` holds an auth key (a fixed `https://hirefinch.<tailnet>.ts.net` address), or a
 Cloudflare quick tunnel otherwise. `make hirefinch-home-logs` and `make hirefinch-home-down` follow and stop it.
 
-Locally, copy `apps/hirefinch/data/` and `apps/hirefinch/artifacts/` while the API is stopped.
-Restore into a staging copy first.
+Keys and tokens live in `apps/hirefinch/secrets/` (mode 700, ignored by git), never in `data/`. The API
+mounts `data/`, and a copy of `data/` must not carry the key that decrypts it. An older setup kept them in
+`data/`: the next `make hirefinch-home-up` moves them. Each file is copied and checked before the old one is
+removed. Save `secrets/encryption_key` once in a password manager. Without it, the SMTP passwords, AI keys
+and Gmail tokens stored in the database cannot be read.
+
+**Backups when shared from this PC.**
+- `make hirefinch-home-backup` writes `apps/hirefinch/backups/hirefinch-home-<time>.tar.gz` (mode 600) while
+  the site runs. The archive holds a checked copy of the database, the master resumes and the generated
+  files.
+- It leaves out `secrets/` and the Tailscale identity. Copy the archive off this PC.
+- Run it daily from cron, for example `30 2 * * * cd <workspace> && make hirefinch-home-backup`.
+
+To restore:
+- `make hirefinch-home-restore BACKUP=<archive>` shows what would change and changes nothing.
+- Add `CONFIRM=yes` to restore. That stops the API and moves what the backup replaces into
+  `data.before-restore-<time>/`; nothing is deleted. Then run `make hirefinch-home-up`.
+- Try a restore on a copy of `apps/hirefinch` first.
+
+The public site is served by `vite preview`, which sends the same security headers as the nginx image
+(CSP, frame and referrer rules) plus HSTS.
 
 ## Configuration
 

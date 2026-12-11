@@ -7,7 +7,7 @@ HIREFINCH_BACKEND := apps/hirefinch/backend
 
 .PHONY: install test lint saathi-up saathi-down saathi-logs saathi-frontend-build \
 	hirefinch-migrate hirefinch-api hirefinch-web hirefinch-test hirefinch-frontend-build hirefinch-up hirefinch-down hirefinch-logs hirefinch-prod-up \
-	hirefinch-deploy hirefinch-backup hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs
+	hirefinch-deploy hirefinch-backup hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs hirefinch-home-backup hirefinch-home-restore
 
 install:  ## Create .venv and install every Python package in editable mode
 	$(PYTHON) -m venv $(VENV)
@@ -66,6 +66,13 @@ hirefinch-home-up: hirefinch-frontend-build  ## Share hirefinch from this PC; re
 
 hirefinch-home-down:  ## Stop the hirefinch services shared from this PC
 	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare down
+
+hirefinch-home-backup:  ## Back up hirefinch as shared from this PC (database, resumes, files; not secrets/)
+	apps/hirefinch/deploy/home-backup.sh $(BACKUP_DIR)
+
+hirefinch-home-restore:  ## Restore BACKUP=<archive>; shows what would happen unless CONFIRM=yes
+	@test -n "$(BACKUP)" || { echo "usage: make hirefinch-home-restore BACKUP=<archive> [CONFIRM=yes]"; exit 1; }
+	apps/hirefinch/deploy/home-restore.sh "$(BACKUP)" $(CONFIRM)
 
 hirefinch-home-logs:  ## Follow the logs of the hirefinch services shared from this PC
 	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare logs -f --tail 50

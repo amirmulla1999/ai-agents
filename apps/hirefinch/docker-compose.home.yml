@@ -10,7 +10,8 @@
 #   make hirefinch-home-down      stop
 #   make hirefinch-home-logs      follow the logs
 #
-# Secrets live in apps/hirefinch/data/home.env (mode 600, written by deploy/home-env.sh), never in this file.
+# Secrets live in apps/hirefinch/secrets/ (mode 700, written by deploy/home-up.sh), never in this file and never
+# in data/, which the API mounts and backups copy.
 name: hirefinch-home
 
 x-local: &local
@@ -37,7 +38,9 @@ services:
     build:
       context: ../..
       dockerfile: apps/hirefinch/backend/Dockerfile
-    env_file: data/home.env
+    env_file:  # optional here so `down` works before the first start; without it the API refuses to start
+      - path: secrets/api.env
+        required: false
     environment:
       HIREFINCH_ENVIRONMENT: production
       HIREFINCH_COOKIE_SECURE: "true"
@@ -72,7 +75,9 @@ services:
     image: tailscale/tailscale:v1.90.6
     profiles: ["tailscale"]
     user: "0:0"  # the image manages its own state directory
-    env_file: data/home.env  # TS_AUTHKEY
+    env_file:  # TS_AUTHKEY only
+      - path: secrets/tailscale.env
+        required: false
     # Userspace networking: needs no device or extra privileges, and Funnel traffic reaches it inside the
     # shared namespace (kernel mode there accepted connections on the tunnel but never got Funnel's).
     environment:
