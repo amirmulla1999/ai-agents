@@ -9,7 +9,7 @@ One normalisation serves everything: lower case, dots removed ("U.S." → "us"),
 spaces, and the text padded with spaces, so a term matches whole words only (" us " never matches
 "business"). Ingest stores its result per job (``locate``: the normalised text, country, city and remote
 scope in ``job_posting``), so the SQL filters (``api.jobs``) compare columns instead of re-normalising text.
-After a change to the place lists here, run ``hirefinch backfill-places --all`` to re-derive stored jobs.
+After a change to the place lists here, run ``hirefinch backfill-places --all --yes`` to re-derive stored jobs.
 """
 
 from __future__ import annotations

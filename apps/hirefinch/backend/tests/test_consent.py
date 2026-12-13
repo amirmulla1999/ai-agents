@@ -104,3 +104,11 @@ async def test_consents_are_in_the_data_download(sessionmaker, settings, user_id
         assert (await db.get(AppUser, user_id)) is not None
         data = await collect(db, user_id)
     assert {row["purpose"] for row in data["user_consent"]} == set(consent.OPTIONAL)
+
+
+async def test_decision_times_say_they_are_utc(client):
+    """SQLite drops the timezone; the API must not, or browsers read the time as local."""
+    await client.put("/api/account/consents/ai", json={"granted": True, "source": "settings"})
+    purposes = (await client.get("/api/account/consents")).json()["purposes"]
+    times = [p["decided_at"] for p in purposes if p["decided_at"]]
+    assert times and all(t.endswith("+00:00") for t in times)

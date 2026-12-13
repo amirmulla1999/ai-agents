@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from starlette.background import BackgroundTask
 
 from ..db import AppUser, utcnow
+from ..db.base import aware
 from ..errors import ServiceError
 from ..services import consent
 from ..services.audit import record
@@ -56,7 +57,7 @@ async def _consents(db: DB, user_id: int) -> dict:
         else:
             granted, at, version = (row.granted, row.decided_at, row.notice_version) if row else (None, None, None)
         out.append({"purpose": p.key, "title": p.title, "text": p.text, "without": p.without, "required": p.required,
-                    "granted": granted, "decided_at": at.isoformat() if at else None, "notice_version": version})
+                    "granted": granted, "decided_at": aware(at).isoformat() if at else None, "notice_version": version})
     return {"notice_version": consent.NOTICE_VERSION, "purposes": out}
 
 

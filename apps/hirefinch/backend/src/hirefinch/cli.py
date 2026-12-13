@@ -296,9 +296,9 @@ async def _backfill_places(args: argparse.Namespace) -> None:
 
     rt = build_runtime(get_settings())
     async with rt.sessionmaker() as db:
-        counts = await backfill_places(db, everything=args.all, apply=not args.dry_run, batch_size=args.batch_size)
+        counts = await backfill_places(db, everything=args.all, apply=args.yes, batch_size=args.batch_size)
     await rt.close()
-    verb = "would update" if args.dry_run else "updated"
+    verb = "updated" if args.yes else "would update (run again with --yes to do it)"
     print(f"place columns: checked {counts['checked']} jobs, {verb} {counts['changed']}")
 
 
@@ -376,9 +376,10 @@ def main() -> None:
     cp.add_argument("--from", dest="source", required=True, help="path of the SQLite file to copy from (read only)")
     cp.add_argument("--batch-size", type=_batch_size, default=500, help="rows per insert, 1-10000 (default 500)")
     cp.add_argument("--yes", action="store_true")
-    bf = sub.add_parser("backfill-places", help="fill country/city/remote columns for jobs that lack them (all users)")
+    bf = sub.add_parser("backfill-places", help="fill country/city/remote columns for jobs that lack them (all users); "
+                                               "counts only without --yes")
     bf.add_argument("--all", action="store_true", help="re-derive every job, e.g. after geo.py learns new places")
-    bf.add_argument("--dry-run", action="store_true", help="count only, change nothing")
+    bf.add_argument("--yes", action="store_true")
     bf.add_argument("--batch-size", type=_batch_size, default=500, help="jobs per transaction, 1-10000 (default 500)")
     args = parser.parse_args()
     handler = {"create-superadmin": _create_superadmin, "set-password": _set_password,
