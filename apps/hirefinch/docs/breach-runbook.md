@@ -7,7 +7,10 @@ to another, a database or resume folder exposed to the internet.
 **Not legal advice.** The deadlines below are summarised from the laws as written. Confirm with a lawyer what
 applies to you, and keep this page up to date when the rules change.
 
-Commands assume the home deployment (`docker-compose.home.yml`), run from the repository root. For another
+Commands assume the home deployment (`docker-compose.home.yml`), run from the repository root. On a server
+(`docker-compose.prod.yml`), run `hirefinch …` commands with `docker compose --env-file .env -f
+apps/hirefinch/docker-compose.yml -f apps/hirefinch/docker-compose.prod.yml exec backend hirefinch …`, and take
+the site off the internet by stopping `caddy` in the same way. For another
 deployment, run the same `hirefinch` commands inside its API container.
 
 ## 0. Start a log, now

@@ -302,6 +302,38 @@ async def _backfill_places(args: argparse.Namespace) -> None:
     print(f"place columns: checked {counts['checked']} jobs, {verb} {counts['changed']}")
 
 
+async def _copy_database(args: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    from .db import create_engine
+    from .services.db_copy import CopyError, copy_database
+
+    source_file = Path(args.source).resolve()
+    if not source_file.is_file():
+        raise SystemExit(f"no database file at {source_file}")
+    target_url = get_settings().db_url  # HIREFINCH_DATABASE_URL: never on the command line, where ps shows it
+    if target_url.startswith("sqlite") and Path(target_url.split("///", 1)[-1]).resolve() == source_file:
+        raise SystemExit("the source and the target are the same database")
+    # Read-only and immutable: the copy never changes the source, and works from a read-only mount even when
+    # the file is in WAL mode. The file must not change while it is read: copy a stopped site's file or a snapshot.
+    source = create_async_engine(f"sqlite+aiosqlite:///file:{source_file}?mode=ro&immutable=1&uri=true")
+    target = create_engine(target_url)
+    try:
+        report = await copy_database(source, target, apply=args.yes, batch_size=args.batch_size)
+    except CopyError as exc:
+        raise SystemExit(f"nothing copied: {exc}") from exc
+    finally:
+        await source.dispose()
+        await target.dispose()
+    busy = {name: n for name, n in report.rows.items() if n}
+    print(f"revision {report.revision}; {report.total} rows in {len(busy)} tables: "
+          + ", ".join(f"{name} {n}" for name, n in sorted(busy.items())))
+    print("copied and verified (row counts and checksums match)" if report.copied
+          else "nothing copied yet: run again with --yes")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(prog="hirefinch")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -339,6 +371,11 @@ def main() -> None:
                                                     "counts only without --yes")
     fill.add_argument("--batch-size", type=_batch_size, default=500, help="rows per transaction, 1-10000 (default 500)")
     fill.add_argument("--yes", action="store_true")
+    cp = sub.add_parser("copy-database", help="copy a SQLite database into the empty one in HIREFINCH_DATABASE_URL "
+                                              "(same migration revision); counts only without --yes")
+    cp.add_argument("--from", dest="source", required=True, help="path of the SQLite file to copy from (read only)")
+    cp.add_argument("--batch-size", type=_batch_size, default=500, help="rows per insert, 1-10000 (default 500)")
+    cp.add_argument("--yes", action="store_true")
     bf = sub.add_parser("backfill-places", help="fill country/city/remote columns for jobs that lack them (all users)")
     bf.add_argument("--all", action="store_true", help="re-derive every job, e.g. after geo.py learns new places")
     bf.add_argument("--dry-run", action="store_true", help="count only, change nothing")
@@ -349,7 +386,7 @@ def main() -> None:
                "run": _run, "tick": _tick, "recover": _recover, "rescore": _rescore,
                "regenerate-resumes": _regenerate, "sign-out-everyone": _sign_out_all,
                "reencrypt-secrets": _reencrypt, "backfill-salaries": _backfill_salaries,
-               "backfill-places": _backfill_places}[args.command]
+               "backfill-places": _backfill_places, "copy-database": _copy_database}[args.command]
     asyncio.run(handler(args))
 
 

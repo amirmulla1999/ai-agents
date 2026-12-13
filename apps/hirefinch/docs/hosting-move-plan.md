@@ -17,8 +17,7 @@ Status: plan, not started. Written 2026-12-13.
 The production setup already exists and is tested: `docker-compose.yml` + `docker-compose.prod.yml`
 (PostgreSQL, API, worker, Redis, web, Caddy), `deploy/deploy.sh`, `deploy/backup.sh`,
 `make hirefinch-deploy TARGET=me@server`, and `docs/deployment.md`. What is missing is the data move,
-off-site backups and object storage, and a PostgreSQL test run: HireFinch's tests use SQLite only (each
-migration is rendered for PostgreSQL, but never run against it).
+off-site backups and object storage. Phase 0 is done (see below).
 
 Every stored file path is relative (`data:…`, `artifacts:…`; checked on the live database: 0 absolute
 paths), so files can move to another folder or bucket without rewriting the database.
@@ -39,6 +38,13 @@ paths), so files can move to another folder or bucket without rewriting the data
 - **D5. Downtime window.** About an hour, announced to the users beforehand.
 
 ## Phase 0: prepare (no user impact), about 2 days of work
+
+**Done 2026-12-13.** The backend tests now also run on PostgreSQL (they all passed unchanged; CI runs
+both), `hirefinch copy-database` copied a snapshot of the live database (17,156 rows, 28 tables) into
+PostgreSQL and verified it in 9 seconds, `backup.sh` uploads off-site with restic, `make
+hirefinch-restore-check` restores into a throwaway database, and `deploy.sh` packages the extension for
+`HIREFINCH_DOMAIN`. Still to try on the server: the restic upload, and `backup.sh` with a managed database (D2:
+it dumps from the Compose `db` service today).
 
 1. **Tests on PostgreSQL:** run the backend suite and `alembic upgrade head`/`check` against a
    PostgreSQL 16 container too (locally and in CI, like the Saathi workflow), and fix what differs

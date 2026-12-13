@@ -7,7 +7,7 @@ HIREFINCH_BACKEND := apps/hirefinch/backend
 
 .PHONY: install test lint saathi-up saathi-down saathi-logs saathi-frontend-build \
 	hirefinch-migrate hirefinch-api hirefinch-web hirefinch-test hirefinch-frontend-build hirefinch-up hirefinch-down hirefinch-logs hirefinch-prod-up \
-	hirefinch-deploy hirefinch-backup hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs hirefinch-home-backup hirefinch-home-restore
+	hirefinch-deploy hirefinch-backup hirefinch-restore-check hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs hirefinch-home-backup hirefinch-home-restore
 
 install:  ## Create .venv and install every Python package in editable mode
 	$(PYTHON) -m venv $(VENV)
@@ -87,5 +87,8 @@ hirefinch-deploy: hirefinch-check  ## Run the checks, then deploy to TARGET=user
 	@test -n "$(TARGET)" || { echo "set TARGET=user@host"; exit 1; }
 	apps/hirefinch/deploy/deploy.sh $(TARGET)
 
-hirefinch-backup:  ## Production: back up database + files to ./backups (keeps 14 days)
+hirefinch-backup:  ## Production: back up database + files to ./backups (keeps 14 days), and off-site with restic
 	apps/hirefinch/deploy/backup.sh
+
+hirefinch-restore-check:  ## Restore the newest backup (or BACKUP=<folder>) into a throwaway database and count rows
+	apps/hirefinch/deploy/restore-check.sh $(BACKUP)

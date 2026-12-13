@@ -44,6 +44,9 @@ if [[ -z "${SKIP_BACKUP:-}" ]] && "${C[@]}" ps --status running --services 2>/de
   apps/hirefinch/deploy/backup.sh
 fi
 
+echo "==> packaging the browser extension for https://$domain"
+HIREFINCH_PUBLIC_URL="https://$domain" apps/hirefinch/deploy/build-extension.sh
+
 echo "==> building and starting"
 "${C[@]}" up --build -d --remove-orphans
 

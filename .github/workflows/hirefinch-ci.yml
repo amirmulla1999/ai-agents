@@ -1,4 +1,4 @@
-# HireFinch CI: backend tests (SQLite and PostgreSQL migrations) and the web app's type-check, build
+# HireFinch CI: backend tests (on SQLite and on PostgreSQL, plus PostgreSQL migrations) and the web app's type-check, build
 # and tests. It never deploys: deployment stays a deliberate `make hirefinch-deploy` after review.
 name: hirefinch-ci
 
@@ -34,6 +34,12 @@ jobs:
         run: make lint
       - name: Tests (mocked sources and email; nothing is sent)
         run: make test
+      - name: The same backend tests on PostgreSQL, as production runs
+        env:
+          HIREFINCH_TEST_DATABASE_URL: postgresql+asyncpg://hirefinch:ci-only-not-a-secret@localhost:5432/hirefinch_test
+        run: |
+          PGPASSWORD=ci-only-not-a-secret psql -h localhost -U hirefinch -d hirefinch -c "CREATE DATABASE hirefinch_test"
+          .venv/bin/pytest -q apps/hirefinch/backend/tests
       - name: Migrations apply cleanly on PostgreSQL and match the models
         working-directory: apps/hirefinch/backend
         env:

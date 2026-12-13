@@ -1,14 +1,19 @@
-"""Fixtures: in-memory SQLite, a fictional resume, a capturing email sender, no network, no real LLM."""
+"""Fixtures: in-memory SQLite, a fictional resume, a capturing email sender, no network, no real LLM.
+
+Set HIREFINCH_TEST_DATABASE_URL (postgresql+asyncpg://…, a database used only for tests: every table is
+emptied before each test) to run the same tests on PostgreSQL, as production does.
+"""
 
 from __future__ import annotations
 
+import os
 from datetime import date
 from email.message import EmailMessage
 from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import event
+from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import create_async_engine
 from sqlalchemy.pool import StaticPool
 
@@ -127,8 +132,32 @@ def settings(tmp_path: Path) -> Settings:
                     artifacts_dir=tmp_path / "artifacts", http_min_interval_seconds=0)
 
 
+TEST_DATABASE_URL = os.environ.get("HIREFINCH_TEST_DATABASE_URL")
+_schema_ready = False
+
+
+async def _postgres_engine():
+    """The test database, freshly created once per run and emptied before each test."""
+    global _schema_ready
+    engine = create_async_engine(TEST_DATABASE_URL)
+    async with engine.begin() as conn:
+        if not _schema_ready:
+            await conn.run_sync(Base.metadata.drop_all)
+            await conn.run_sync(Base.metadata.create_all)
+            _schema_ready = True
+        else:
+            tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)  # names from the models
+            await conn.execute(text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+    return engine
+
+
 @pytest.fixture
 async def sessionmaker():
+    if TEST_DATABASE_URL:
+        engine = await _postgres_engine()
+        yield create_sessionmaker(engine)
+        await engine.dispose()
+        return
     engine = create_async_engine("sqlite+aiosqlite:///:memory:", poolclass=StaticPool)
 
     @event.listens_for(engine.sync_engine, "connect")
