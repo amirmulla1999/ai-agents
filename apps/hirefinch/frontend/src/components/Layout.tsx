@@ -15,12 +15,15 @@ import {
   Mail,
   Menu,
   MessageCircle,
+  Monitor,
+  Moon,
   PenLine,
   Plug,
   ScrollText,
   Settings2,
   ShieldCheck,
   Sparkles,
+  Sun,
   UserRound,
   Users,
   X,
@@ -33,6 +36,7 @@ import { isAdmin } from "../auth";
 import { ChatPanel } from "./chat/ChatPanel";
 import { cx } from "./ui";
 import { BRAND, TAGLINE } from "../brand";
+import { useTheme, type ThemeMode } from "../theme";
 import { ConsentPrompt } from "./PrivacyChoices";
 
 type Item = { to: string; label: string; icon: typeof Activity; end?: boolean; superadmin?: boolean };
@@ -89,13 +93,13 @@ function NavItem({ item, onClick }: { item: Item; onClick: () => void }) {
         className={({ isActive }) =>
           cx(
             "group flex items-center gap-3 rounded-lg px-3 py-2 text-[0.8125rem] font-medium transition",
-            isActive ? "bg-white/10 text-white shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)]" : "text-slate-400 hover:bg-white/5 hover:text-slate-100",
+            isActive ? "bg-indigo-50 text-indigo-700 ring-1 ring-inset ring-indigo-100" : "text-slate-600 hover:bg-slate-100 hover:text-slate-900",
           )
         }
       >
         {({ isActive }) => (
           <>
-            <Icon className={cx("size-4 shrink-0 transition", isActive ? "text-indigo-300" : "text-slate-500 group-hover:text-slate-300")} aria-hidden />
+            <Icon className={cx("size-4 shrink-0 transition", isActive ? "text-indigo-600" : "text-slate-400 group-hover:text-slate-600")} aria-hidden />
             {item.label}
           </>
         )}
@@ -107,14 +111,37 @@ function NavItem({ item, onClick }: { item: Item; onClick: () => void }) {
 function Logo() {
   return (
     <span className="flex items-center gap-2.5">
-      <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-violet-600 shadow-lg shadow-indigo-900/40">
+      <span className="grid size-8 place-items-center rounded-xl bg-gradient-to-br from-indigo-400 to-violet-600 shadow-md shadow-indigo-500/25">
         <Bird className="size-4 text-white" aria-hidden />
       </span>
       <span className="leading-tight">
-        <span className="block text-[0.9375rem] font-semibold tracking-tight text-white">{BRAND}</span>
-        <span className="block text-[0.6875rem] text-slate-400">{TAGLINE}</span>
+        <span className="block text-[0.9375rem] font-semibold tracking-tight text-slate-900">{BRAND}</span>
+        <span className="block text-[0.6875rem] text-slate-500">{TAGLINE}</span>
       </span>
     </span>
+  );
+}
+
+const MODE_ICON = { light: Sun, dark: Moon, system: Monitor } as const;
+const MODE_LABEL: Record<ThemeMode, string> = { light: "Light", dark: "Dark", system: "System" };
+const NEXT_MODE: Record<ThemeMode, ThemeMode> = { light: "dark", dark: "system", system: "light" };
+
+/** One button that cycles light, dark and system; the icon shows the current mode. */
+function ThemeToggle() {
+  const [prefs, setPrefs] = useTheme();
+  const Icon = MODE_ICON[prefs.mode];
+  const next = NEXT_MODE[prefs.mode];
+  const label = `Theme: ${MODE_LABEL[prefs.mode]}. Switch to ${MODE_LABEL[next].toLowerCase()}`;
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      onClick={() => setPrefs({ mode: next })}
+      className="rounded-lg p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-2 focus-visible:outline-indigo-500"
+    >
+      <Icon className="size-5" aria-hidden />
+    </button>
   );
 }
 
@@ -145,20 +172,23 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
 
   return (
     <div className="min-h-screen md:flex">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-white focus:px-3 focus:py-2">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-50 focus:rounded focus:bg-surface focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <header className="sticky top-0 z-30 flex items-center justify-between bg-slate-950 px-4 py-3 md:hidden">
+      <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-surface px-4 py-3 md:hidden">
         <Logo />
-        <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="rounded-lg p-2 text-slate-300 hover:bg-white/10">
-          <Menu className="size-6" />
-        </button>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <button type="button" aria-label="Open menu" aria-expanded={open} onClick={() => setOpen(true)} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
+            <Menu className="size-6" />
+          </button>
+        </div>
       </header>
       {open && <button type="button" aria-label="Close menu" tabIndex={-1} onClick={close} className="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-[1px] md:hidden" />}
       <nav
         aria-label="Main"
         className={cx(
-          "shrink-0 flex-col bg-slate-950 bg-[radial-gradient(600px_300px_at_0%_0%,rgb(79_70_229/0.25),transparent_60%)]",
+          "shrink-0 flex-col border-r border-slate-200 bg-surface bg-[radial-gradient(600px_300px_at_0%_0%,color-mix(in_oklab,var(--accent-500)_9%,transparent),transparent_60%)]",
           // phone: a drawer from the left, over the page; desktop: the usual sidebar
           "fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs shadow-2xl md:sticky md:bottom-auto md:z-auto md:flex md:h-screen md:w-64 md:max-w-none md:shadow-none",
           open ? "flex" : "hidden",
@@ -166,12 +196,13 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
       >
         <div className="flex items-center justify-between px-4 py-3 md:hidden">
           <Logo />
-          <button type="button" aria-label="Close menu" onClick={close} className="rounded-lg p-2 text-slate-300 hover:bg-white/10">
+          <button type="button" aria-label="Close menu" onClick={close} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100 hover:text-slate-900">
             <X className="size-6" />
           </button>
         </div>
-        <div className="hidden px-5 pb-4 pt-5 md:block">
+        <div className="hidden items-center justify-between gap-2 pb-4 pl-5 pr-3 pt-5 md:flex">
           <Logo />
+          <ThemeToggle />
         </div>
         <div className="scroll-soft flex min-h-0 flex-1 flex-col overflow-y-auto px-3">
           <button
@@ -180,14 +211,14 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
               close();
               navigate("/assistant");
             }}
-            className="mb-4 flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-500/20 to-violet-500/10 px-3 py-2.5 text-left ring-1 ring-inset ring-indigo-400/20 transition hover:from-indigo-500/30"
+            className="mb-4 flex items-center gap-3 rounded-xl bg-gradient-to-r from-indigo-50 to-violet-50 px-3 py-2.5 text-left ring-1 ring-inset ring-indigo-100 transition hover:from-indigo-100 hover:to-violet-100"
           >
-            <span className="grid size-8 place-items-center rounded-lg bg-indigo-500/20">
-              <Bot className="size-4 text-indigo-200" aria-hidden />
+            <span className="grid size-8 place-items-center rounded-lg bg-indigo-100">
+              <Bot className="size-4 text-indigo-700" aria-hidden />
             </span>
             <span className="leading-tight">
-              <span className="block text-sm font-medium text-white">Ask the assistant</span>
-              <span className="block text-xs text-slate-400">Find jobs, apply, email recruiters</span>
+              <span className="block text-sm font-medium text-slate-900">Ask the assistant</span>
+              <span className="block text-xs text-slate-500">Find jobs, apply, email recruiters</span>
             </span>
           </button>
           {SECTIONS.map((section) => (
@@ -222,22 +253,22 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
               </ul>
             </div>
           )}
-          <div className="mt-auto border-t border-white/10 py-3">
-            <NavLink to="/account" onClick={close} className={({ isActive }) => cx("block rounded-lg px-2 py-2 transition hover:bg-white/5", isActive && "bg-white/10")}>
+          <div className="mt-auto border-t border-slate-200 py-3">
+            <NavLink to="/account" onClick={close} className={({ isActive }) => cx("block rounded-lg px-2 py-2 transition hover:bg-slate-100", isActive && "bg-slate-100")}>
               <span className="flex items-center gap-2.5">
                 <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-sky-400 to-indigo-500 text-sm font-semibold text-white">{initial}</span>
                 <span className="min-w-0">
-                  <span className="block truncate text-sm font-medium text-slate-100">{user.full_name || user.email}</span>
+                  <span className="block truncate text-sm font-medium text-slate-900">{user.full_name || user.email}</span>
                   <span className="flex items-center gap-1.5">
-                    {user.full_name && <span className="truncate text-xs text-slate-400">{user.email}</span>}
-                    {user.role !== "user" && <span className="rounded-full bg-indigo-400/15 px-1.5 text-[0.625rem] font-medium uppercase tracking-wide text-indigo-200">{user.role}</span>}
+                    {user.full_name && <span className="truncate text-xs text-slate-500">{user.email}</span>}
+                    {user.role !== "user" && <span className="rounded-full bg-indigo-50 px-1.5 text-[0.625rem] font-medium uppercase tracking-wide text-indigo-700">{user.role}</span>}
                   </span>
                 </span>
               </span>
             </NavLink>
             <button
               type="button"
-              className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-slate-400 transition hover:bg-white/5 hover:text-slate-100"
+              className="mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-[0.8125rem] font-medium text-slate-600 transition hover:bg-slate-100 hover:text-slate-900"
               onClick={async () => {
                 await api("/auth/logout", { method: "POST" }).catch(() => undefined);
                 client.setQueryData(["auth"], { authenticated: false, user: null });
@@ -268,7 +299,7 @@ export function Layout({ children, user }: { children: ReactNode; user: User }) 
             {chatOpen ? <X className="size-6" /> : <MessageCircle className="size-6" />}
           </button>
           {chatOpen && (
-            <div className="rise-in fixed inset-x-3 bottom-24 top-16 z-40 overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/10 sm:inset-x-auto sm:right-5 sm:top-auto sm:h-[min(42rem,calc(100vh-8rem))] sm:supports-[height:100dvh]:h-[min(42rem,calc(100dvh-8rem))] sm:w-[26rem]">
+            <div className="rise-in fixed inset-x-3 bottom-24 top-16 z-40 overflow-hidden rounded-2xl bg-surface shadow-2xl ring-1 ring-slate-900/10 sm:inset-x-auto sm:right-5 sm:top-auto sm:h-[min(42rem,calc(100vh-8rem))] sm:supports-[height:100dvh]:h-[min(42rem,calc(100dvh-8rem))] sm:w-[26rem]">
               <ChatPanel
                 compact
                 onExpand={() => {

@@ -106,7 +106,7 @@ function SetupGuide({ open, title = "How to set this up", steps, links = [], act
         {(links.length > 0 || actions) && (
           <div className="mt-2.5 flex flex-wrap gap-2">
             {links.map((l) => (
-              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
+              <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer" className="palette-fixed inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
                 {l.label} <ExternalLink className="size-3.5" aria-hidden />
               </a>
             ))}
@@ -121,7 +121,7 @@ function SetupGuide({ open, title = "How to set this up", steps, links = [], act
 
 function FillButton({ onClick, children }: { onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50">
+    <button type="button" onClick={onClick} className="rounded-lg border border-emerald-300 bg-surface px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50">
       {children}
     </button>
   );
@@ -298,7 +298,7 @@ function ModelPicker({ provider, apiKey, baseUrl, hasSavedKey, value, onChange }
           {models ? "Refresh" : "Load models"}
         </Button>
       </div>
-      {error && <span className="mt-1 block text-xs text-red-600">{error}</span>}
+      {error && <span className="mt-1 block text-xs text-red-700">{error}</span>}
       {models && value && !listed && !other && (
         <span className="mt-1 block text-xs text-amber-700">“{value}” is not available to this key; pick one from the list.</span>
       )}
@@ -317,10 +317,10 @@ function FreeKeyHelp({ provider, onUseGroq }: { provider: string; onUseGroq: () 
           <li>Copy the key, paste it below, pick the recommended model, then <b>Save</b> and <b>Test</b>.</li>
         </ol>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" className="palette-fixed inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
             Get a free Gemini key <ExternalLink className="size-3.5" aria-hidden />
           </a>
-          <button type="button" onClick={onUseGroq} className="rounded-lg border border-emerald-300 bg-white px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50">
+          <button type="button" onClick={onUseGroq} className="rounded-lg border border-emerald-300 bg-surface px-3 py-1.5 text-xs font-medium text-emerald-800 hover:bg-emerald-50">
             Or use Groq instead (also free)
           </button>
         </div>
@@ -332,7 +332,7 @@ function FreeKeyHelp({ provider, onUseGroq }: { provider: string; onUseGroq: () 
       <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-sm text-slate-700">
         <p className="font-medium text-emerald-900">Free option: Groq (no card)</p>
         <p className="mt-1 text-xs">Sign in at Groq with Google, open <b>API Keys → Create API Key</b>, paste it below. The base URL is filled in for you.</p>
-        <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
+        <a href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer" className="palette-fixed mt-2 inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700">
           Get a free Groq key <ExternalLink className="size-3.5" aria-hidden />
         </a>
       </div>

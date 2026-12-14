@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
   render() {
     if (!this.state.error) return this.props.children;
     return (
-      <div className="mx-auto mt-16 max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-soft">
+      <div className="mx-auto mt-16 max-w-md rounded-2xl border border-slate-200 bg-surface p-6 text-center shadow-soft">
         <p className="text-lg font-semibold text-slate-900">Something went wrong on this page</p>
         <p className="mt-1 text-sm text-slate-600">It has been reported. Reloading usually fixes it.</p>
         <p className="mt-3 break-words rounded-lg bg-slate-50 p-2 text-xs text-slate-500">{this.state.error.message}</p>

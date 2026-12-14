@@ -37,7 +37,7 @@ export function TrackerPage() {
         title="Application Tracker"
         subtitle="Every job you applied to and what happened next."
         actions={
-          <a href="/api/applications/export.csv" className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">
+          <a href="/api/applications/export.csv" className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm hover:bg-slate-50">
             <Download className="size-4" aria-hidden /> Export CSV
           </a>
         }
@@ -53,7 +53,7 @@ export function TrackerPage() {
               ["Not sent yet", counts.waiting, "text-amber-700"],
             ] as const
           ).map(([label, n, tone]) => (
-            <div key={label} className="rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-soft">
+            <div key={label} className="rounded-2xl border border-slate-200/80 bg-surface px-4 py-3 shadow-soft">
               <div className={cx("text-2xl font-semibold tabular-nums", tone)}>{n}</div>
               <div className="text-sm text-slate-600">{label}</div>
             </div>
@@ -70,7 +70,7 @@ export function TrackerPage() {
               onClick={() => setView(key)}
               className={cx(
                 "shrink-0 rounded-full px-3 py-1.5 text-sm ring-1 ring-inset transition",
-                view === key ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
+                view === key ? "bg-indigo-600 text-white ring-indigo-600" : "bg-surface text-slate-700 ring-slate-200 hover:bg-slate-50",
               )}
             >
               {label}
@@ -110,7 +110,7 @@ export function TrackerPage() {
       ) : (
         <ul className="grid gap-3 md:grid-cols-2">
           {shown.map((a) => (
-            <li key={a.id} className="min-w-0 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft">
+            <li key={a.id} className="min-w-0 rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-soft">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <Link className="font-medium leading-snug text-indigo-700 hover:underline" to={`/jobs/${a.job_id}`}>

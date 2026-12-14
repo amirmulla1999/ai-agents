@@ -20,9 +20,9 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant; busy?: boolean }) {
   const styles: Record<Variant, string> = {
     primary:
-      "border-transparent bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_1px_2px_rgb(79_70_229/0.3),inset_0_1px_0_rgb(255_255_255/0.15)] hover:from-indigo-500 hover:to-indigo-700",
-    secondary: "border-slate-200 bg-white text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50",
-    danger: "border-transparent bg-red-600 text-white shadow-xs hover:bg-red-700",
+      "palette-fixed border-transparent bg-gradient-to-b from-indigo-500 to-indigo-600 text-white shadow-[0_1px_2px_rgb(79_70_229/0.3),inset_0_1px_0_rgb(255_255_255/0.15)] hover:from-indigo-500 hover:to-indigo-700",
+    secondary: "border-slate-200 bg-surface text-slate-700 shadow-xs hover:border-slate-300 hover:bg-slate-50",
+    danger: "palette-fixed border-transparent bg-red-600 text-white shadow-xs hover:bg-red-700",
     ghost: "border-transparent bg-transparent text-slate-600 hover:bg-slate-100 hover:text-slate-900",
   };
   return (
@@ -57,7 +57,7 @@ export function Card({ title, actions, children, className }: { title?: ReactNod
   const bodyId = useId();
   if (collapse && title) {
     return (
-      <section className={cx("min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-soft", className)}>
+      <section className={cx("min-w-0 rounded-2xl border border-slate-200/80 bg-surface shadow-soft", className)}>
         <h2>
         <button
           type="button"
@@ -80,7 +80,7 @@ export function Card({ title, actions, children, className }: { title?: ReactNod
     );
   }
   return (
-    <section className={cx("min-w-0 rounded-2xl border border-slate-200/80 bg-white shadow-soft", className)}>
+    <section className={cx("min-w-0 rounded-2xl border border-slate-200/80 bg-surface shadow-soft", className)}>
       {(title || actions) && (
         <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-5 py-3.5">
           {title && <h2 className="text-[0.9375rem] font-semibold tracking-tight text-slate-900">{title}</h2>}
@@ -249,7 +249,7 @@ export function Empty({ children }: { children: ReactNode }) {
 // ---------------------------------------------------------------- form controls
 
 const inputClass =
-  "w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:bg-slate-50";
+  "w-full rounded-lg border border-slate-200 bg-surface px-3 py-2 text-sm text-slate-900 shadow-xs transition placeholder:text-slate-400 hover:border-slate-300 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10 disabled:bg-slate-50";
 
 export function Field({ label, hint, children, className }: { label: string; hint?: ReactNode; children: ReactNode; className?: string }) {
   return (
@@ -312,8 +312,8 @@ export function NumberInput({ value, onChange, ...rest }: { value: number | null
 
 export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
-      <div className="rise-in mt-10 w-full max-w-2xl rounded-2xl bg-white shadow-2xl ring-1 ring-slate-900/5" onClick={(e) => e.stopPropagation()}>
+    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-slate-950/40 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title} onClick={onClose}>
+      <div className="rise-in mt-10 w-full max-w-2xl rounded-2xl bg-surface shadow-2xl ring-1 ring-slate-900/5" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
           <h2 className="font-semibold tracking-tight text-slate-900">{title}</h2>
           <Button variant="ghost" onClick={onClose} aria-label="Close">

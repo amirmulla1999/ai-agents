@@ -20,6 +20,7 @@ from typing import Any
 from agents_core.llm import LLMError, Message
 from sqlalchemy import select
 
+from ... import geo
 from ...db import ChatAction, ChatConversation, ChatMessage, utcnow
 from ...errors import ServiceError
 from ...jobs.safety import quote_untrusted
@@ -98,6 +99,14 @@ def _fallback_intent(text: str) -> tuple[str, dict[str, Any]] | None:
         return "update_profile", {"field": "notice_period_days", "value": m.group(2)}
     if m := re.search(r"\bexpected\s*(ctc|salary|package)\b.*?(\d+(\.\d+)?)", t):
         return "update_profile", {"field": "expected_ctc_lpa", "value": m.group(2)}
+    job = re.search(rf"\bjob\b\s*{_ID}|#\s*(\d{{1,9}})", t)
+    job_id = int(job.group(1) or job.group(2)) if job else None
+    if re.search(r"\b(interview|prep(are)?)\b", t) and job_id:
+        return "interview_prep", {"job_id": job_id}
+    if re.search(r"\b(ats|resume check|check (my )?(resume|cv)|parse|readab|read my (resume|cv))", t):
+        return "resume_check", {"job_id": job_id} if job_id else {}
+    if re.search(r"\b(skill gaps?|gaps?|missing skills?|skills? (i'?m|i am|am i) missing|upskill|learn next)\b", t):
+        return "skill_gaps", {"job_id": job_id} if job_id else {}
     if re.search(r"\b(status|my applications?|applied|track)\b", t):
         return "application_status", {}
     if re.search(r"\b(missing|profile|complete|setup|set up)\b", t):
@@ -111,6 +120,8 @@ def _fallback_intent(text: str) -> tuple[str, dict[str, Any]] | None:
         role, loc = _role_location(t)
         days = re.search(r"(\d+)\s*days?", t)
         args: dict[str, Any] = {"query": role, "location": loc}
+        if loc and (country := geo.country_for_name(loc)) is not None:  # "jobs in India (including remote)"
+            args.update(location=None, country=country.code, include_remote=bool(re.search(r"\bremote\b", t)))
         if days or re.search(r"\b(this week|recent|latest|new)\b", t):
             args["posted_within_days"] = int(days.group(1)) if days else 7
         if re.search(r"\b(best|top|good)\b", t):
@@ -122,12 +133,12 @@ def _fallback_intent(text: str) -> tuple[str, dict[str, Any]] | None:
 _STOP = {"find", "show", "search", "me", "my", "the", "a", "an", "for", "jobs", "job", "roles", "role", "openings", "opening",
          "best", "top", "good", "new", "latest", "recent", "matches", "posted", "this", "week", "in", "at", "near", "web",
          "online", "internet", "on", "please", "any", "some", "get", "list", "positions", "position", "days", "day", "last",
-         "google", "with", "remote"}
+         "google", "with", "remote", "including", "incl", "plus", "also", "and", "or"}
 
 
 def _role_location(t: str) -> tuple[str | None, str | None]:
     loc = None
-    if m := re.search(r"\b(?:in|at|near)\s+([a-z][a-z .-]{1,40}?)(?=\s+(?:posted|this|last|with|for)\b|[,.?!]|$)", t):
+    if m := re.search(r"\b(?:in|at|near)\s+([a-z][a-z .-]{1,40}?)(?=\s+(?:posted|this|last|with|for|including|incl|plus|and|or|also)\b|[,.?!]|$)", t):
         loc = m.group(1).strip()
         t = t.replace(m.group(0), " ")
     words = [w for w in re.findall(r"[a-z+#.]+", t) if w not in _STOP and not w.isdigit()]
@@ -139,7 +150,8 @@ def _role_location(t: str) -> tuple[str | None, str | None]:
 
 HELP = ("I can help you with:\n- “Find backend jobs in Pune posted this week”\n- “Tell me about job #12”\n- “Apply to job #12”\n"
         "- “Email the recruiter for job #12”\n- “What's my application status?”\n- Paste a job link to import it\n"
-        "- “What's missing in my profile?”")
+        "- “What's missing in my profile?”\n- “What are my skill gaps?”\n- “Prepare me for the interview for job #12”\n"
+        "- “Check how an ATS reads my resume”\n- “Find Python jobs in India, including remote”")
 
 
 async def _fallback(ctx: Ctx, text: str) -> Turn:

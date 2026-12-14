@@ -211,7 +211,7 @@ function SourceBar({ draft, onChange, onLoadActive }: { draft: Draft; onChange: 
   const stale = active && draft.source.masterId !== null && active.id !== draft.source.masterId && dismissed !== active.id;
   return (
     <div className="mb-4 space-y-2">
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm shadow-xs">
+      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-surface px-3 py-2 text-sm shadow-xs">
         <span className="min-w-0 flex-1 text-slate-600">
           {draft.source.filename ? (
             <>
@@ -445,14 +445,14 @@ function Editor({ draft, setDoc, setDraft, onChooseSource }: { draft: Draft; set
       </div>
       {preview && (
         <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/70 p-4" role="dialog" aria-label="Resume preview">
-          <div className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white">
+          <div className="mx-auto flex h-full w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface">
             <div className="flex items-center justify-between border-b border-slate-100 px-4 py-2">
               <span className="text-sm font-medium">Preview</span>
               <Button variant="ghost" onClick={() => setPreview(null)}>
                 Close
               </Button>
             </div>
-            <iframe title="Resume preview" src={preview} className="min-h-0 flex-1" />
+            <iframe title="Resume preview" src={preview} className="min-h-0 flex-1 bg-white" />
           </div>
         </div>
       )}
@@ -582,7 +582,7 @@ function FixReview({ result, onApply, onCancel }: { result: FixResult; onApply: 
   const chosen = result.changes.filter((_, i) => kept[i]);
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4" role="dialog" aria-label="Review fixes">
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl">
+      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-surface sm:rounded-2xl">
         <div className="border-b border-slate-100 px-5 py-4">
           <p className="text-lg font-semibold text-slate-900">
             {result.changes.length ? `${result.changes.length} fix${result.changes.length === 1 ? "" : "es"} ready` : "Nothing to fix automatically"}
@@ -799,7 +799,7 @@ function AtsCard({ doc, onChange, onResult }: { doc: Doc; onChange: (d: Doc) => 
           <select
             value={jobId}
             onChange={(e) => setJobId(e.target.value)}
-            className="w-full rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm focus:border-indigo-400 focus:outline-none"
+            className="w-full rounded-lg border border-slate-200 bg-surface px-2.5 py-2 text-sm focus:border-indigo-400 focus:outline-none"
           >
             <option value="">Pick one of your jobs…</option>
             {jobs.data?.items.map((j) => (
@@ -875,7 +875,7 @@ function EntryTools({ onRemove, onMove }: { onRemove: () => void; onMove: (d: -1
       <Button variant="ghost" aria-label="Move down" onClick={() => onMove(1)}>
         <ArrowDown className="size-4" />
       </Button>
-      <Button variant="ghost" aria-label="Remove" className="text-red-600" onClick={onRemove}>
+      <Button variant="ghost" aria-label="Remove" className="text-red-700" onClick={onRemove}>
         <Trash2 className="size-4" />
       </Button>
     </div>
@@ -1094,7 +1094,7 @@ function BulletRow({ bullet, role, ai, onChange, onRemove }: { bullet: Bullet; r
         </Button>
       </div>
       {result && (
-        <div className="mt-2 space-y-2 rounded-lg bg-white p-2.5 text-sm ring-1 ring-indigo-100">
+        <div className="mt-2 space-y-2 rounded-lg bg-surface p-2.5 text-sm ring-1 ring-indigo-100">
           {result.text && (
             <>
               <p className="text-slate-800">{result.text}</p>
@@ -1132,7 +1132,7 @@ function BulletRow({ bullet, role, ai, onChange, onRemove }: { bullet: Bullet; r
                   maxLength={300}
                   onChange={(e) => setFacts(e.target.value)}
                   placeholder="Your real answer, e.g. about 2,000 users"
-                  className="mt-1 block w-full rounded-lg border border-slate-200 px-2.5 py-1.5 text-sm font-normal focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+                  className="mt-1 block w-full rounded-lg border border-slate-200 bg-surface px-2.5 py-1.5 text-sm font-normal focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
                 />
               </label>
               <Button type="submit" disabled={!facts.trim()} busy={improve.isPending && !!improve.variables}>

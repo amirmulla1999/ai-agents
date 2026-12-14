@@ -215,7 +215,7 @@ function ManualKeys({ keys }: { keys: ExtensionKey[] | undefined }) {
         <Alert tone="success">
           <p className="font-medium">Your new key. Copy it now: it is shown only once.</p>
           <div className="mt-2 flex gap-2">
-            <code className="min-w-0 flex-1 break-all rounded-lg bg-white px-2 py-1.5 text-xs text-slate-800 ring-1 ring-emerald-200">{fresh}</code>
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-surface px-2 py-1.5 text-xs text-slate-800 ring-1 ring-emerald-200">{fresh}</code>
             <Button
               aria-label="Copy key"
               onClick={async () => {
@@ -249,7 +249,7 @@ function ManualKeys({ keys }: { keys: ExtensionKey[] | undefined }) {
               <span className="text-xs text-slate-500">
                 {k.last_used_at ? `used ${formatDate(k.last_used_at, true)}` : "never used"} · expires {formatDate(k.expires_at)}
               </span>
-              <Button variant="ghost" className="ml-auto text-red-600" busy={revoke.isPending && revoke.variables === k.id} onClick={() => revoke.mutate(k.id)}>
+              <Button variant="ghost" className="ml-auto text-red-700" busy={revoke.isPending && revoke.variables === k.id} onClick={() => revoke.mutate(k.id)}>
                 Revoke
               </Button>
             </li>

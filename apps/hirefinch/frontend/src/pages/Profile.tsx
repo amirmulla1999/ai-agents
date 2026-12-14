@@ -45,7 +45,7 @@ function SaveRow({ label, busy, disabled, hint, error, saved, onSave }: { label:
         <Button variant="primary" busy={busy} disabled={disabled} onClick={onSave}>
           {label}
         </Button>
-        {disabled && hint && <span className="text-xs text-red-600">{hint}</span>}
+        {disabled && hint && <span className="text-xs text-red-700">{hint}</span>}
       </div>
       <div className="mt-2">
         <ErrorText error={error} />
@@ -160,7 +160,7 @@ function Masters() {
           <Button variant="primary" busy={upload.isPending} onClick={() => fileRef.current?.click()}>
             <Upload className="size-4" aria-hidden /> Upload PDF or DOCX
           </Button>
-          <Link to="/resume-builder" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50">
+          <Link to="/resume-builder" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50">
             Build or improve it on the site
           </Link>
           {canFind && <Button onClick={() => setFindOpen(!findOpen)}>Import from server</Button>}
@@ -248,7 +248,7 @@ function Masters() {
                   {!m.is_active && (
                     <Button
                       variant="ghost"
-                      className="text-red-600"
+                      className="text-red-700"
                       busy={remove.isPending && remove.variables === m.id}
                       onClick={() => window.confirm(`Delete “${m.filename}”? This can't be undone.`) && remove.mutate(m.id)}
                     >
@@ -343,7 +343,7 @@ export function ctcProblem(value: number | null): string | null {
 
 function lpaHint(value: number | null, normal: string) {
   const problem = ctcProblem(value);
-  return problem ? <span className="font-medium text-red-600">{problem}</span> : normal;
+  return problem ? <span className="font-medium text-red-700">{problem}</span> : normal;
 }
 
 const triState = (v: boolean | null) => (v === null ? "" : v ? "yes" : "no");
@@ -547,7 +547,7 @@ function SkillsEditor({ skills, onChange, saving, blocked }: { skills: Profile["
           Add skill
         </Button>
       </div>
-      {problem && <p role="alert" className="mt-1.5 text-xs text-red-600">{problem}</p>}
+      {problem && <p role="alert" className="mt-1.5 text-xs text-red-700">{problem}</p>}
     </div>
   );
 }

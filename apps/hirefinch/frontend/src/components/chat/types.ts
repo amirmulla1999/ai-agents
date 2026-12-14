@@ -22,7 +22,9 @@ export type ChatCard =
   | { type: "email"; id: number; to: string; subject: string; body: string; status: string; attachment: string }
   | { type: "applications"; items: { id: number; job_id: number; title: string; company: string; status: string; outcome: string; route: string; submitted_at: string | null; scheduled_for: string | null; needs_answers: number }[] }
   | { type: "checklist"; items: { label: string; done: boolean; how: string }[] }
-  | { type: "fetched"; job: { url: string; title: string; company: string; missing: string[]; warnings: string[] } };
+  | { type: "fetched"; job: { url: string; title: string; company: string; missing: string[]; warnings: string[] } }
+  | { type: "skill_gaps"; items: { skill: string; jobs: number; required?: boolean }[] }
+  | { type: "link"; label: string; href: string };
 
 export interface ChatAction {
   id: number;

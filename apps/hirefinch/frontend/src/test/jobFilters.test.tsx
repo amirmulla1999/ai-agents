@@ -7,6 +7,12 @@ import { renderWithProviders } from "./utils";
 
 const empty = Object.fromEntries(FILTER_KEYS.map((k) => [k, ""])) as FilterValues;
 
+const REGIONS = [
+  { code: "IN", name: "India", count: 12 },
+  { code: "US", name: "United States", count: 3 },
+  { code: "REMOTE", name: "Remote, anywhere", count: 4 },
+];
+
 function Harness({ log }: { log: Partial<FilterValues>[] }) {
   const [values, setValues] = useState(empty);
   return (
@@ -14,6 +20,7 @@ function Harness({ log }: { log: Partial<FilterValues>[] }) {
       values={values}
       total={42}
       sources={[]}
+      regions={REGIONS}
       onChange={(patch) => {
         log.push(patch);
         setValues((v) => ({ ...v, ...patch }));
@@ -34,7 +41,7 @@ describe("JobFilters", () => {
     expect(screen.getByRole("button", { name: "Remote" })).toHaveAttribute("aria-pressed", "true");
 
     await user.click(screen.getByRole("button", { name: /filters/i }));
-    await user.type(screen.getByPlaceholderText("e.g. Pune"), "Pune");
+    await user.type(screen.getByPlaceholderText("e.g. Pune, Bangalore, Delhi NCR"), "Pune");
     await user.click(screen.getByRole("checkbox", { name: "Shortlisted" }));
     expect(log.some((p) => p.location)).toBe(false); // draft until applied
     await user.click(screen.getByRole("button", { name: "Show results" }));
@@ -53,5 +60,27 @@ describe("JobFilters", () => {
     await user.type(screen.getByLabelText("Maximum score"), "50");
     expect(screen.getByRole("alert")).toHaveTextContent("above the maximum");
     expect(screen.getByRole("button", { name: "Show results" })).toBeDisabled();
+  });
+
+  it("filters by region, adds remote-anywhere jobs and offers Indian cities", async () => {
+    const log: Partial<FilterValues>[] = [];
+    const user = userEvent.setup();
+    renderWithProviders(<Harness log={log} />);
+    expect(screen.queryByRole("button", { name: "+ Remote anywhere" })).not.toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText("Region"), "IN");
+    expect(log.at(-1)).toMatchObject({ country: "IN" });
+    expect(screen.getByText("In India")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "+ Remote anywhere" }));
+    expect(log.at(-1)).toEqual({ include_remote: "true" });
+    expect(screen.getByText("In India + remote anywhere")).toBeInTheDocument();
+
+    await user.click(within(screen.getByLabelText("Cities in India")).getByRole("button", { name: "Delhi NCR" }));
+    expect(log.at(-1)).toEqual({ location: "Delhi NCR" });
+
+    await user.selectOptions(screen.getByLabelText("Region"), "REMOTE");
+    expect(log.at(-1)).toEqual({ country: "REMOTE", include_remote: "" });
+    expect(screen.queryByLabelText("Cities in India")).not.toBeInTheDocument();
   });
 });

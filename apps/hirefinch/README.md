@@ -93,15 +93,44 @@ the web app build and tests. It never deploys on its own.
 
 **Share from your own PC** (free, no domain, no open ports): `make hirefinch-home-up` runs the API,
 the web app and a tunnel in Docker with restart policies. All services share one private network
-namespace, so nothing binds a port on the host. The tunnel is Tailscale Funnel when
-`secrets/tailscale.key` holds an auth key (a fixed `https://hirefinch.<tailnet>.ts.net` address), or a
-Cloudflare quick tunnel otherwise. `make hirefinch-home-logs` and `make hirefinch-home-down` follow and stop it.
+namespace, so nothing binds a port on the host. The tunnel is the first of these that is set up:
+
+1. A Cloudflare named tunnel when `secrets/cloudflare.token` exists: a fixed `https://<your hostname>`
+   on your own domain (see below).
+2. Tailscale Funnel when `secrets/tailscale.key` holds an auth key: a fixed
+   `https://hirefinch.<tailnet>.ts.net` address.
+3. A Cloudflare quick tunnel otherwise: a new `*.trycloudflare.com` address every time it restarts.
+
+`HIREFINCH_TUNNEL=cloudflare-named|tailscale|cloudflare make hirefinch-home-up` picks one explicitly.
+`make hirefinch-home-logs` and `make hirefinch-home-down` follow and stop it.
 
 Keys and tokens live in `apps/hirefinch/secrets/` (mode 700, ignored by git), never in `data/`. The API
 mounts `data/`, and a copy of `data/` must not carry the key that decrypts it. An older setup kept them in
 `data/`: the next `make hirefinch-home-up` moves them. Each file is copied and checked before the old one is
 removed. Save `secrets/encryption_key` once in a password manager. Without it, the SMTP passwords, AI keys
 and Gmail tokens stored in the database cannot be read.
+
+**A fixed address on your own domain** (Cloudflare's free plan; you need a domain whose DNS is on
+Cloudflare: a cheap one, or a free subdomain that lets you set its nameservers):
+
+1. In the Cloudflare dashboard, open Zero Trust, then Networks, then Tunnels. Create a tunnel of type
+   Cloudflared and name it `hirefinch`. Do not run the install command it shows: copy only the token,
+   the long value after `--token`.
+2. On that tunnel, add a public hostname such as `hirefinch.example.com` with service type `HTTP` and URL
+   `127.0.0.1:4173`. The tunnel runs inside the shared network namespace, so this is the web app.
+3. Save the token and the hostname. The token is a secret: it is read without echoing and stored with
+   mode 600 in `secrets/`, which git ignores.
+
+   ```sh
+   cd apps/hirefinch
+   (umask 077; mkdir -p secrets; printf 'Tunnel token: '; stty -echo; read -r t; stty echo; echo; printf '%s\n' "$t" > secrets/cloudflare.token)
+   echo hirefinch.example.com > data/cloudflare.hostname
+   ```
+4. Run `make hirefinch-home-up`. It stops the other tunnels, waits until the named tunnel is connected,
+   and prints the new address. People signed in at the old address sign in again.
+
+To revoke access, delete the tunnel or rotate its token in the dashboard, then replace
+`secrets/cloudflare.token`.
 
 **Backups when shared from this PC.**
 - `make hirefinch-home-backup` writes `apps/hirefinch/backups/hirefinch-home-<time>.tar.gz` (mode 600) while

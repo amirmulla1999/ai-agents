@@ -1,12 +1,12 @@
 // Jobs toolbar: a search box with one Filters button, a row of quick toggles, then the count, active
 // filters (removable chips) and sort. State lives in the URL, so a filtered view can be bookmarked or shared.
 
-import { ArrowUpDown, Search, SlidersHorizontal, X } from "lucide-react";
+import { ArrowUpDown, Globe2, Search, SlidersHorizontal, X } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { JOB_STATUSES, type Source } from "../api/types";
+import { JOB_STATUSES, type Region, type Source } from "../api/types";
 import { Button, Checkbox, Field, Select, TextInput, cx, statusLabel } from "./ui";
 
-export const FILTER_KEYS = ["q", "company", "title", "location", "work_mode", "min_score", "max_score", "min_salary", "max_experience", "source", "status", "posted_after", "include_duplicates", "sort", "page"] as const;
+export const FILTER_KEYS = ["q", "company", "title", "location", "work_mode", "min_score", "max_score", "min_salary", "max_experience", "source", "status", "posted_after", "include_duplicates", "country", "include_remote", "sort", "page"] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type FilterValues = Record<FilterKey, string>;
 
@@ -19,6 +19,9 @@ const MODES = [
   { value: "hybrid", label: "Hybrid" },
   { value: "onsite", label: "On-site" },
 ];
+// One tap for the cities most Indian job seekers search; "Delhi NCR" also finds Gurugram, Noida and Faridabad.
+const INDIA_CITIES = ["Bengaluru", "Hyderabad", "Pune", "Mumbai", "Delhi NCR", "Chennai", "Kolkata", "Ahmedabad"];
+
 const POSTED = [
   { days: 1, label: "24 hours" },
   { days: 3, label: "3 days" },
@@ -53,7 +56,7 @@ function Toggle({ active, onClick, children }: { active: boolean; onClick: () =>
       onClick={onClick}
       className={cx(
         "shrink-0 whitespace-nowrap rounded-full border px-3.5 py-1.5 text-sm font-medium transition",
-        active ? "border-indigo-500 bg-indigo-600 text-white shadow-sm" : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50",
+        active ? "border-indigo-500 bg-indigo-600 text-white shadow-sm" : "border-slate-200 bg-surface text-slate-600 hover:border-slate-300 hover:bg-slate-50",
       )}
     >
       {children}
@@ -65,12 +68,14 @@ export function JobFilters({
   values,
   total,
   sources,
+  regions = [],
   onChange,
   onClear,
 }: {
   values: FilterValues;
   total: number | undefined;
   sources: Source[];
+  regions?: Region[];
   onChange: (patch: Partial<FilterValues>) => void;
   onClear: () => void;
 }) {
@@ -118,6 +123,8 @@ export function JobFilters({
   if (values.q) chips.push({ key: "q", text: `“${values.q}”`, clear: { q: "" } });
   if (values.company) chips.push({ key: "company", text: `Company: ${values.company}`, clear: { company: "" } });
   if (values.title) chips.push({ key: "title", text: `Title: ${values.title}`, clear: { title: "" } });
+  const regionName = (code: string) => regions.find((r) => r.code === code)?.name ?? code;
+  if (values.country) chips.push({ key: "country", text: values.country === "REMOTE" ? "Remote, anywhere" : `In ${regionName(values.country)}${values.include_remote ? " + remote anywhere" : ""}`, clear: { country: "", include_remote: "" } });
   if (values.location) chips.push({ key: "location", text: `Location: ${values.location}`, clear: { location: "" } });
   if (values.work_mode) chips.push({ key: "work_mode", text: label(MODES.find((m) => m.value === values.work_mode)?.label ?? values.work_mode), clear: { work_mode: "" } });
   if (values.min_score || values.max_score)
@@ -143,7 +150,7 @@ export function JobFilters({
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onChange({ q: query.trim() })}
             placeholder="Search jobs, companies or skills"
-            className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-3 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+            className="w-full rounded-xl border border-slate-200 bg-surface py-2.5 pl-10 pr-3 text-sm text-slate-900 shadow-xs placeholder:text-slate-400 transition focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
           />
         </label>
         <div className="sm:relative">
@@ -155,7 +162,7 @@ export function JobFilters({
             onClick={() => setOpen(!open)}
             className={cx(
               "inline-flex h-[2.625rem] items-center gap-1.5 rounded-xl border px-3.5 text-sm font-medium shadow-xs transition",
-              open || panelCount ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              open || panelCount ? "border-indigo-300 bg-indigo-50 text-indigo-700" : "border-slate-200 bg-surface text-slate-700 hover:bg-slate-50",
             )}
           >
             <SlidersHorizontal className="size-4" aria-hidden /> Filters
@@ -166,7 +173,7 @@ export function JobFilters({
                   ref={panel}
                   role="dialog"
                   aria-label="Filters"
-                  className="rise-in fixed inset-x-3 top-20 z-30 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl bg-white p-4 shadow-2xl ring-1 ring-slate-900/10 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[34rem]"
+                  className="rise-in fixed inset-x-3 top-20 z-30 max-h-[calc(100vh-6rem)] overflow-y-auto rounded-2xl bg-surface p-4 shadow-2xl ring-1 ring-slate-900/10 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-[34rem]"
                 >
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Field label="Company">
@@ -176,7 +183,7 @@ export function JobFilters({
                       <TextInput value={draft.title} maxLength={100} placeholder="e.g. Backend" onChange={(e) => setD("title", e.target.value)} />
                     </Field>
                     <Field label="Location">
-                      <TextInput value={draft.location} maxLength={80} placeholder="e.g. Pune" onChange={(e) => setD("location", e.target.value)} />
+                      <TextInput value={draft.location} maxLength={80} placeholder="e.g. Pune, Bangalore, Delhi NCR" onChange={(e) => setD("location", e.target.value)} />
                     </Field>
                     <Field label="Source">
                       <Select value={draft.source} onChange={(e) => setD("source", e.target.value)}>
@@ -235,7 +242,7 @@ export function JobFilters({
                       ))}
                     </div>
                   </fieldset>
-                  {problem(draft) && <p role="alert" className="mt-3 text-xs text-red-600">{problem(draft)}</p>}
+                  {problem(draft) && <p role="alert" className="mt-3 text-xs text-red-700">{problem(draft)}</p>}
                   <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
                     <Button variant="ghost" onClick={() => setDraft(Object.fromEntries(PANEL_KEYS.map((k) => [k, ""])) as Record<PanelKey, string>)}>
                       Reset
@@ -261,6 +268,31 @@ export function JobFilters({
 
       {/* 2. The few choices people use most, one tap each (scrolls sideways on small phones). */}
       <div className="scroll-soft -mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        <label className={cx(
+          "inline-flex shrink-0 items-center gap-1.5 rounded-full border py-1.5 pl-3 pr-1 text-sm font-medium transition",
+          values.country ? "border-indigo-500 bg-indigo-600 text-white shadow-sm" : "border-slate-200 bg-surface text-slate-600 hover:border-slate-300",
+        )}>
+          <Globe2 className="size-4" aria-hidden />
+          <span className="sr-only">Region</span>
+          <select
+            value={values.country}
+            onChange={(e) => onChange({ country: e.target.value, include_remote: e.target.value && e.target.value !== "REMOTE" ? values.include_remote : "" })}
+            className="cursor-pointer bg-transparent pr-1 text-sm font-medium focus:outline-none [&>option]:text-slate-900"
+          >
+            <option value="">Anywhere</option>
+            {regions.map((r) => (
+              <option key={r.code} value={r.code}>
+                {r.name} ({r.count})
+              </option>
+            ))}
+            {values.country && !regions.some((r) => r.code === values.country) && <option value={values.country}>{values.country}</option>}
+          </select>
+        </label>
+        {values.country && values.country !== "REMOTE" && (
+          <Toggle active={values.include_remote === "true"} onClick={() => onChange({ include_remote: values.include_remote === "true" ? "" : "true" })}>
+            + Remote anywhere
+          </Toggle>
+        )}
         <Toggle active={values.min_score === "85"} onClick={() => onChange({ min_score: values.min_score === "85" ? "" : "85" })}>
           Top matches
         </Toggle>
@@ -273,6 +305,25 @@ export function JobFilters({
           Posted this week
         </Toggle>
       </div>
+
+      {values.country === "IN" && (
+        <div className="scroll-soft -mx-1 -mt-1 flex gap-1.5 overflow-x-auto px-1 pb-1" aria-label="Cities in India">
+          {INDIA_CITIES.map((city) => (
+            <button
+              key={city}
+              type="button"
+              aria-pressed={values.location === city}
+              onClick={() => onChange({ location: values.location === city ? "" : city })}
+              className={cx(
+                "shrink-0 rounded-full px-2.5 py-1 text-xs font-medium transition",
+                values.location === city ? "bg-indigo-100 text-indigo-800" : "text-slate-500 hover:bg-slate-100 hover:text-slate-700",
+              )}
+            >
+              {city}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* 3. How many, what is applied, and the order. */}
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 border-b border-slate-200/70 pb-2.5">

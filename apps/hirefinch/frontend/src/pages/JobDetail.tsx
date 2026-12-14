@@ -96,7 +96,7 @@ export function JobDetailPage() {
             {job.work_mode && <Badge>{job.work_mode}</Badge>}
             <StatusBadge status={job.status} />
             <ScoreBadge score={job.score} band={job.band} />
-            <a href={job.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-indigo-600 hover:underline">
+            <a href={job.url} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-indigo-700 hover:underline">
               Original posting <ExternalLink className="size-3.5" aria-hidden />
             </a>
           </span>
@@ -105,7 +105,7 @@ export function JobDetailPage() {
 
       <ApplyBox job={job} busy={applyFlow.isPending} onApply={() => applyFlow.mutate()} />
 
-      <details className="mb-4 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm">
+      <details className="mb-4 rounded-xl border border-slate-200 bg-surface px-4 py-3 text-sm">
         <summary className="cursor-pointer font-medium text-slate-700">More options</summary>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button busy={evaluate.isPending} onClick={() => evaluate.mutate()}>
@@ -353,7 +353,7 @@ function ApplyBox({ job, busy, onApply }: { job: JobDetail; busy: boolean; onApp
   if (["rejected", "withdrawn", "expired"].includes(job.status)) return null;
   const prepared = PREPARED.includes(job.status);
   return (
-    <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-white p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+    <div className="mb-4 flex flex-col gap-3 rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50 to-surface p-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
       <div>
         <p className="font-semibold text-slate-900">{prepared ? "Your application is ready" : "Apply for this job"}</p>
         <p className="text-sm text-slate-600">
@@ -372,7 +372,7 @@ function ApplyBox({ job, busy, onApply }: { job: JobDetail; busy: boolean; onApp
         </Button>
       )}
       {checking && !prepared && (
-        <div className="w-full rounded-xl border border-indigo-100 bg-white p-3 sm:order-last">
+        <div className="w-full rounded-xl border border-indigo-100 bg-surface p-3 sm:order-last">
           <p className="text-sm font-medium text-slate-900">Quick check before tailoring</p>
           <p className="text-xs text-slate-500">
             This job asks for {unanswered.length === 1 ? "a skill" : "skills"} your resume doesn't show. Any you know will be added to your tailored resume's Skills section.

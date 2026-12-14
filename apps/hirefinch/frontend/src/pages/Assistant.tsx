@@ -24,30 +24,30 @@ export function AssistantPage() {
   };
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem)] overflow-hidden bg-white supports-[height:100dvh]:h-[calc(100dvh-3.5rem)] md:h-[calc(100vh-2rem)] md:rounded-2xl md:shadow-soft md:ring-1 md:ring-slate-200/80 md:supports-[height:100dvh]:h-[calc(100dvh-2rem)]">
+    <div className="flex h-[calc(100vh-3.5rem)] overflow-hidden bg-surface supports-[height:100dvh]:h-[calc(100dvh-3.5rem)] md:h-[calc(100vh-2rem)] md:rounded-2xl md:shadow-soft md:ring-1 md:ring-slate-200/80 md:supports-[height:100dvh]:h-[calc(100dvh-2rem)]">
       <aside className="hidden w-72 shrink-0 flex-col border-r border-slate-100 bg-slate-50/60 lg:flex">
         <div className="p-3">
           <button
             type="button"
             onClick={() => open("new")}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-3 py-2.5 text-sm font-medium text-white shadow-sm transition hover:to-indigo-700"
+            className="palette-fixed flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-b from-indigo-500 to-indigo-600 px-3 py-2.5 text-sm font-medium text-white shadow-sm transition hover:to-indigo-700"
           >
             <Plus className="size-4" aria-hidden /> New chat
           </button>
         </div>
-        <p className="px-4 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-400">Recent</p>
+        <p className="px-4 pb-1 text-[0.6875rem] font-semibold uppercase tracking-wider text-slate-500">Recent</p>
         <ul className="scroll-soft min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
           {(list.data ?? []).map((c) => (
             <li key={c.id} className="group relative">
               <button
                 type="button"
                 onClick={() => open(c.id)}
-                className={cx("flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition", c.id === cid ? "bg-white shadow-xs ring-1 ring-slate-200" : "hover:bg-white/70")}
+                className={cx("flex w-full items-start gap-2.5 rounded-lg px-2.5 py-2 text-left transition", c.id === cid ? "bg-surface shadow-xs ring-1 ring-slate-200" : "hover:bg-surface/70")}
               >
                 <MessageSquare className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-slate-800">{c.title}</span>
-                  <span className="block text-[0.6875rem] text-slate-400">{formatDate(c.updated_at, true)}</span>
+                  <span className="block text-[0.6875rem] text-slate-500">{formatDate(c.updated_at, true)}</span>
                 </span>
               </button>
               <button
@@ -60,7 +60,7 @@ export function AssistantPage() {
               </button>
             </li>
           ))}
-          {list.data?.length === 0 && <li className="px-3 py-2 text-xs text-slate-400">No chats yet.</li>}
+          {list.data?.length === 0 && <li className="px-3 py-2 text-xs text-slate-500">No chats yet.</li>}
         </ul>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
@@ -78,8 +78,8 @@ export function AssistantPage() {
         </div>
       </div>
       {sheet && (
-        <div className="fixed inset-0 z-50 flex flex-col bg-slate-900/40 lg:hidden" onClick={() => setSheet(false)}>
-          <div className="mt-auto max-h-[75dvh] overflow-y-auto rounded-t-2xl bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/40 lg:hidden" onClick={() => setSheet(false)}>
+          <div className="mt-auto max-h-[75dvh] overflow-y-auto rounded-t-2xl bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" onClick={(e) => e.stopPropagation()}>
             <div className="mb-2 flex items-center justify-between px-1">
               <p className="font-semibold text-slate-900">Your chats</p>
               <button type="button" onClick={() => setSheet(false)} className="rounded-lg px-2 py-1 text-sm text-slate-500">
@@ -91,7 +91,7 @@ export function AssistantPage() {
                 <li key={c.id} className="flex items-center gap-2 py-2">
                   <button type="button" onClick={() => { open(c.id); setSheet(false); }} className="min-w-0 flex-1 text-left">
                     <span className={cx("block truncate text-sm", c.id === cid ? "font-semibold text-indigo-700" : "text-slate-800")}>{c.title}</span>
-                    <span className="block text-xs text-slate-400">{formatDate(c.updated_at, true)}</span>
+                    <span className="block text-xs text-slate-500">{formatDate(c.updated_at, true)}</span>
                   </button>
                   <button type="button" aria-label={`Delete chat ${c.title}`} onClick={() => remove(c.id)} className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600">
                     <Trash2 className="size-4" />

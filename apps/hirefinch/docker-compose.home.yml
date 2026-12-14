@@ -6,7 +6,8 @@
 # used host networking, and Tailscale's :443 then blocked a web server already on this PC). The tunnel
 # is the only way in.
 #
-#   make hirefinch-home-up        start or update (tunnel: Tailscale Funnel if its key is set, else Cloudflare)
+#   make hirefinch-home-up        start or update (tunnel: Cloudflare named tunnel if its token is set, else
+#                                 Tailscale Funnel if its key is set, else a Cloudflare quick tunnel)
 #   make hirefinch-home-down      stop
 #   make hirefinch-home-logs      follow the logs
 #
@@ -64,6 +65,11 @@ services:
     <<: *local
     image: node:22-alpine
     working_dir: /app
+    # HIREFINCH_PUBLIC_URL (not a secret), so `vite preview` accepts a custom domain's host name. Written by
+    # deploy/home-up.sh; a changed address recreates this service on the next `up`.
+    env_file:
+      - path: data/web.env
+        required: false
     environment:
       HOME: /tmp
     volumes:
@@ -73,7 +79,7 @@ services:
   # Fixed address (free): Tailscale Funnel, https://hirefinch.<your-tailnet>.ts.net
   tailscale:
     <<: *local
-    image: tailscale/tailscale:v1.90.6
+    image: tailscale/tailscale:v1.104.7
     profiles: ["tailscale"]
     user: "0:0"  # the image manages its own state directory
     env_file:  # TS_AUTHKEY only
@@ -89,6 +95,17 @@ services:
     volumes:
       - ./data/tailscale:/var/lib/tailscale
       - ./deploy/tailscale-serve.json:/config/serve.json:ro
+
+  # Fixed address on your own domain (free Cloudflare plan): a named tunnel, https://<data/cloudflare.hostname>.
+  # Its public hostname and target (http://127.0.0.1:4173) are set in the Cloudflare dashboard; the token is
+  # read from a file, so it is not in any service's environment.
+  cloudflare-named:
+    <<: *local
+    image: cloudflare/cloudflared:2025.10.1
+    profiles: ["cloudflare-named"]
+    command: ["tunnel", "--no-autoupdate", "run", "--token-file", "/run/secrets/tunnel-token"]
+    volumes:
+      - ./secrets/cloudflare.token:/run/secrets/tunnel-token:ro
 
   # Fallback: Cloudflare quick tunnel. Free, but its address changes whenever it restarts.
   cloudflare:

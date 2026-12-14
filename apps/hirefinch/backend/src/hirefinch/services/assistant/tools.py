@@ -103,9 +103,13 @@ class SearchArgs(BaseModel):
     min_score: int | None = Field(default=None, ge=0, le=100)
     posted_within_days: int | None = Field(default=None, ge=1, le=60)
     only_new: bool = False
-    limit: int = Field(default=6, ge=1, le=10)
     country: str | None = Field(default=None, pattern="^([A-Z]{2}|REMOTE)$")
     include_remote: bool = False
+    limit: int = Field(default=6, ge=1, le=10)
+
+
+class OptionalJobArgs(BaseModel):
+    job_id: int | None = Field(default=None, ge=1)
 
 
 class JobArgs(BaseModel):
@@ -219,6 +223,82 @@ async def profile_gaps(ctx: Ctx, _: NoArgs) -> ToolOutput:
     missing = [f"{name} ({how})" for name, ok, how in checks if not ok]
     return ToolOutput("Missing: " + ("; ".join(missing) if missing else "nothing, your profile is complete."),
                       cards=[{"type": "checklist", "items": [{"label": n, "done": ok, "how": h} for n, ok, h in checks]}])
+
+
+async def _limit(ctx: Ctx, key: str, per_hour: int, what: str) -> None:
+    if ctx.limiter and not await ctx.limiter.hit(f"{key}:{ctx.rt.user_id}", per_hour, 3600):
+        raise ServiceError("rate_limited", f"that's a lot of {what} this hour; try again later", 429)
+
+
+async def skill_gaps(ctx: Ctx, a: OptionalJobArgs) -> ToolOutput:
+    from .. import skill_gaps as gaps_service
+
+    if a.job_id is not None:
+        job = await _job(ctx, a.job_id)
+        gaps = await gaps_service.job_gaps(ctx.db, ctx.rt.user_id, job.id)
+        if not gaps:
+            return ToolOutput(f"No skill gaps left for job #{job.id}.", suggestions=[f"Apply to job #{job.id}"])
+        text = f"Skills job #{job.id} asks for that your resume doesn't show: " + ", ".join(
+            f"{g['skill']} ({'required' if g['required'] else 'preferred'})" for g in gaps)
+        items = [{"skill": g["skill"], "jobs": 1, "required": g["required"]} for g in gaps]
+    else:
+        top = await gaps_service.top_gaps(ctx.db, ctx.rt.user_id)
+        if not top:
+            return ToolOutput("No common skill gaps across your jobs.", suggestions=["Show my best matches"])
+        text = "Required skills your jobs most often say you're missing: " + ", ".join(
+            f"{g['skill']} ({g['jobs']} job{'s' if g['jobs'] != 1 else ''})" for g in top)
+        items = top
+    return ToolOutput(text + "\nIf you have used one of these, tell me where, and I'll note it on the Skill gaps page.",
+                      cards=[{"type": "skill_gaps", "items": items}],
+                      suggestions=["Which jobs need these?", "Prepare me for an interview"])
+
+
+async def interview_prep(ctx: Ctx, a: JobArgs) -> ToolOutput:
+    from .. import interview_prep as prep_service
+
+    job = await _job(ctx, a.job_id)
+    await _limit(ctx, "assistant-prep", 20, "interview prep")
+    prep = await prep_service.generate(ctx.db, ctx.rt.user_id, job.id, ctx.rt.llm)
+    await ctx.db.commit()
+    c = prep.content or {}
+    questions = [q["question"] for q in (c.get("technical") or []) + (c.get("role") or []) if q.get("question")][:6]
+    gaps = [g["topic"] for g in c.get("gaps") or []][:4]
+    text = (f"Interview prep for job #{job.id} ({job.title} at {job.company}) is ready"
+            + (" (with AI help)." if prep.used_llm else ".") + "\nLikely questions:\n" + "\n".join(f"- {q}" for q in questions)
+            + (f"\nBe ready to talk honestly about: {', '.join(gaps)}." if gaps else ""))
+    return ToolOutput(text, cards=[{"type": "link", "label": "Open the full prep", "href": f"/jobs/{job.id}"}],
+                      suggestions=[f"Apply to job #{job.id}", f"What are my gaps for job #{job.id}?"])
+
+
+async def resume_check(ctx: Ctx, a: OptionalJobArgs) -> ToolOutput:
+    from starlette.concurrency import run_in_threadpool
+
+    from ...domain import ParsedJob
+    from ...resume import ats_test
+    from ..resumes import document_of
+
+    master = await active_master(ctx.db, ctx.rt.user_id)
+    if master is None:
+        return ToolOutput("Upload your resume in Profile first, then I can check how an ATS reads it.")
+    await _limit(ctx, "assistant-ats", 10, "resume checks")
+    required = preferred = None
+    if a.job_id is not None:
+        job = await _job(ctx, a.job_id)
+        parsed = ParsedJob.model_validate(job.parsed)
+        required, preferred = parsed.required_skills, parsed.preferred_skills
+    result = await run_in_threadpool(ats_test.run, document_of(master), required, preferred)
+    r = result["readability"]
+    misses = [m["fact"] for f in r["files"].values() for m in f["misses"]][:5]
+    failed = [c["check"] for c in r["checks"] if not c["ok"]][:4]
+    text = (f"ATS readability: {r['score']}/100. "
+            + "; ".join(f"{label}: {f['read']} of {f['total']} facts read back" for label, f in r["files"].items()) + "."
+            + (f" Not read back: {', '.join(dict.fromkeys(misses))}." if misses else "")
+            + (f" File checks to fix: {', '.join(failed)}." if failed else ""))
+    if kw := result.get("keywords"):
+        text += (f"\nFor job #{a.job_id}: required skills found {len(kw['required_found'])}, missing "
+                 f"{', '.join(kw['required_missing']) or 'none'}.")
+    return ToolOutput(text, cards=[{"type": "link", "label": "Open the Resume Builder ATS test", "href": "/resume-builder"}],
+                      suggestions=["What are my skill gaps?", "Show my best matches"])
 
 
 async def web_search(ctx: Ctx, a: WebSearchArgs) -> ToolOutput:
@@ -529,6 +609,12 @@ TOOLS: dict[str, tuple[type[BaseModel], Any, str]] = {
     "draft_email": (JobArgs, draft_email, "Write an email to the job's verified recruiter in the user's email style and "
                     "propose sending it; the user must confirm. Args: job_id."),
     "profile_gaps": (NoArgs, profile_gaps, "What is missing from the user's profile and setup."),
+    "skill_gaps": (OptionalJobArgs, skill_gaps, "Skills the user's jobs ask for that their resume doesn't show: for one job "
+                   "(job_id) or the most common across all their jobs (no args)."),
+    "interview_prep": (JobArgs, interview_prep, "Prepare the user for an interview for one job: likely questions, their "
+                       "matching resume points and how to talk about gaps. Args: job_id."),
+    "resume_check": (OptionalJobArgs, resume_check, "Check how an ATS reads the user's master resume (facts read back, "
+                     "file problems) and, with job_id, which of that job's required skills an ATS search would find."),
     "update_profile": (ProfileArgs, update_profile, "Propose saving a fact the user stated about themselves; the user must "
                        "confirm. Args: field (notice_period_days, expected_ctc_lpa, current_ctc_lpa, willing_to_relocate, "
                        "requires_sponsorship, phone, location, linkedin_url, portfolio_url, headline), value."),

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { Check, Monitor, Moon, Sun } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { api } from "../api/client";
 import type { TwoFactorSetup } from "../api/types";
 import { useMe } from "../auth";
@@ -7,8 +8,9 @@ import { AIUsage } from "../components/AIUsage";
 import { DataExport } from "../components/DataExport";
 import { PrivacyChoices } from "../components/PrivacyChoices";
 import { ExtensionKeys } from "../components/ExtensionKeys";
-import { Alert, Badge, Button, Card, ErrorText, Field, PageHeader, TextInput, formatDate, useAction } from "../components/ui";
+import { Alert, Badge, Button, Card, ErrorText, Field, PageHeader, TextInput, cx, formatDate, useAction } from "../components/ui";
 import { BRAND } from "../brand";
+import { ACCENTS, useTheme, type Accent, type TextSize, type ThemeMode } from "../theme";
 
 const ROLE_TONE = { superadmin: "indigo", admin: "blue", user: "slate" } as const;
 const ROLE_LABEL: Record<string, string> = { superadmin: "Owner (admin)", admin: "Admin", user: "Member" };
@@ -40,6 +42,7 @@ export function AccountPage() {
             </dd>
           </dl>
         </Card>
+        <Appearance />
         <TwoFactor enabled={!!me.two_factor} codesLeft={me.recovery_codes_left ?? 0} email={me.email} />
         <ChangePassword />
         <ExtensionKeys />
@@ -49,6 +52,106 @@ export function AccountPage() {
         <DeleteAccount isSuperadmin={me.role === "superadmin"} />
       </div>
     </>
+  );
+}
+
+// Swatches show each palette's own 600 shade. indigo-* classes follow the chosen accent, so the indigo
+// swatch uses Tailwind's literal indigo-600; the others are not remapped at 600.
+const ACCENT_SWATCH: Record<Accent, string> = {
+  indigo: "bg-[oklch(51.1%_0.262_276.966)]",
+  blue: "bg-blue-600",
+  violet: "bg-violet-600",
+  fuchsia: "bg-fuchsia-600",
+  rose: "bg-rose-600",
+};
+
+/** A row of radio buttons drawn as a segmented control; arrow keys move between options natively. */
+function Segmented<T extends string>({
+  legend,
+  name,
+  value,
+  options,
+  onChange,
+}: {
+  legend: string;
+  name: string;
+  value: T;
+  options: { value: T; label: string; icon?: ReactNode }[];
+  onChange: (v: T) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-sm font-medium text-slate-700">{legend}</legend>
+      <div className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+        {options.map((o) => (
+          <label key={o.value} className="cursor-pointer">
+            <input type="radio" name={name} value={o.value} checked={value === o.value} onChange={() => onChange(o.value)} className="peer sr-only" />
+            <span className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium text-slate-600 transition hover:text-slate-900 peer-checked:bg-surface peer-checked:text-slate-900 peer-checked:shadow-xs peer-focus-visible:outline-2 peer-focus-visible:outline-indigo-500">
+              {o.icon}
+              {o.label}
+            </span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Appearance() {
+  const [prefs, setPrefs] = useTheme();
+  return (
+    <Card title="Appearance">
+      <div className="space-y-5">
+        <Segmented<ThemeMode>
+          legend="Mode"
+          name="theme-mode"
+          value={prefs.mode}
+          onChange={(mode) => setPrefs({ mode })}
+          options={[
+            { value: "light", label: "Light", icon: <Sun className="size-4" aria-hidden /> },
+            { value: "dark", label: "Dark", icon: <Moon className="size-4" aria-hidden /> },
+            { value: "system", label: "System", icon: <Monitor className="size-4" aria-hidden /> },
+          ]}
+        />
+        <fieldset>
+          <legend className="mb-1.5 text-sm font-medium text-slate-700">Accent colour</legend>
+          <div className="flex flex-wrap gap-2.5">
+            {ACCENTS.map((accent) => (
+              <label key={accent} className="cursor-pointer" title={accent[0].toUpperCase() + accent.slice(1)}>
+                <input
+                  type="radio"
+                  name="theme-accent"
+                  value={accent}
+                  aria-label={accent[0].toUpperCase() + accent.slice(1)}
+                  checked={prefs.accent === accent}
+                  onChange={() => setPrefs({ accent })}
+                  className="peer sr-only"
+                />
+                <span
+                  className={cx(
+                    "grid size-9 place-items-center rounded-full text-white ring-offset-2 ring-offset-surface transition peer-checked:ring-2 peer-checked:ring-slate-900 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-4 peer-focus-visible:outline-indigo-500",
+                    ACCENT_SWATCH[accent],
+                  )}
+                >
+                  {prefs.accent === accent && <Check className="size-4" aria-hidden />}
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Segmented<TextSize>
+          legend="Text size"
+          name="theme-text"
+          value={prefs.text}
+          onChange={(text) => setPrefs({ text })}
+          options={[
+            { value: "standard", label: "Standard" },
+            { value: "large", label: "Large" },
+          ]}
+        />
+        <p className="text-xs text-slate-500">Saved in this browser. System follows your device's light or dark setting.</p>
+      </div>
+    </Card>
   );
 }
 
@@ -163,7 +266,7 @@ function TwoFactor({ enabled, codesLeft, email }: { enabled: boolean; codesLeft:
           <img
             src={"data:image/svg+xml;utf8," + encodeURIComponent(setup.qr_svg)}
             alt="QR code for your authenticator app"
-            className="size-44 rounded-lg border border-slate-200 bg-white p-2"
+            className="size-44 rounded-lg border border-slate-200 bg-surface p-2"
           />
           <p className="text-xs text-slate-500">
             Can't scan? Enter this key: <code className="select-all break-all rounded bg-slate-100 px-1.5 py-0.5 font-mono">{setup.secret}</code>

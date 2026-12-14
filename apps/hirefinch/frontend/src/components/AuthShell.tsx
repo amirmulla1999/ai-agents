@@ -31,8 +31,8 @@ export function Logo({ light = false }: { light?: boolean }) {
 
 export function AuthShell({ badge, title, subtitle, children }: { badge?: ReactNode; title: string; subtitle?: ReactNode; children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-white lg:grid lg:h-screen lg:grid-cols-[1.1fr_1fr] lg:overflow-hidden">
-      <section className="relative hidden overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 lg:flex lg:flex-col lg:justify-between lg:gap-6 lg:px-12 lg:py-10">
+    <div className="min-h-screen bg-surface lg:grid lg:h-screen lg:grid-cols-[1.1fr_1fr] lg:overflow-hidden">
+      <section className="palette-fixed relative hidden overflow-hidden bg-gradient-to-br from-indigo-700 via-indigo-600 to-violet-600 lg:flex lg:flex-col lg:justify-between lg:gap-6 lg:px-12 lg:py-10">
         <div aria-hidden className="pointer-events-none absolute -left-24 -top-24 size-96 rounded-full bg-violet-400/30 blur-3xl" />
         <div aria-hidden className="pointer-events-none absolute -bottom-32 right-0 size-[28rem] rounded-full bg-indigo-300/20 blur-3xl" />
         <div className="relative">
@@ -86,7 +86,7 @@ export function AuthShell({ badge, title, subtitle, children }: { badge?: ReactN
 }
 
 const inputBase =
-  "block w-full rounded-xl border bg-white py-3 px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15";
+  "block w-full rounded-xl border bg-surface py-3 px-3.5 text-sm text-slate-900 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/15";
 
 export function AuthInput({
   label,
@@ -180,7 +180,7 @@ export function DevLink({ link }: { link?: string | null }) {
 
 export function AuthLink({ to, children }: { to: string; children: ReactNode }) {
   return (
-    <Link to={to} className="font-medium text-indigo-700 hover:text-indigo-600 hover:underline">
+    <Link to={to} className="font-medium text-indigo-700 hover:text-indigo-800 hover:underline">
       {children}
     </Link>
   );
@@ -214,7 +214,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
   return (
     <div className="mt-6">
       <div className="relative my-5 text-center text-xs uppercase tracking-wide text-slate-400">
-        <span className="relative z-10 bg-white px-3">or</span>
+        <span className="relative z-10 bg-surface px-3">or</span>
         <span aria-hidden className="absolute left-0 right-0 top-1/2 h-px bg-slate-200" />
       </div>
       <button
@@ -222,7 +222,7 @@ export function GoogleButton({ label = "Continue with Google" }: { label?: strin
         onClick={() => {
           window.location.href = "/api/auth/google/start";
         }}
-        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
+        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-surface px-4 py-3 text-sm font-semibold text-slate-700 shadow-sm transition hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-indigo-500/20"
       >
         <svg viewBox="0 0 48 48" className="size-5" aria-hidden>
           <path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z" />

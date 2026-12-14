@@ -45,7 +45,7 @@ export function OutreachPage() {
                 <DraftCard key={d.id} draft={d} />
               ))}
               {drafts.some((d) => d.status === "cancelled") && (
-                <details className="rounded-2xl border border-slate-200/80 bg-white px-5 py-3 shadow-soft">
+                <details className="rounded-2xl border border-slate-200/80 bg-surface px-5 py-3 shadow-soft">
                   <summary className="cursor-pointer text-sm font-medium text-slate-600">Cancelled ({drafts.filter((d) => d.status === "cancelled").length})</summary>
                   <div className="mt-3 space-y-4">
                     {drafts

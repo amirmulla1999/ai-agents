@@ -3,7 +3,7 @@ import { Download, Plus } from "lucide-react";
 import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { api, qs } from "../api/client";
-import type { JobList, Source } from "../api/types";
+import type { JobList, Region, Source } from "../api/types";
 import { FILTER_KEYS, JobFilters, type FilterKey, type FilterValues } from "../components/JobFilters";
 import { SavedSearches } from "../components/SavedSearches";
 import { formatSalary } from "../salary";
@@ -50,6 +50,7 @@ export function JobsPage() {
     queryFn: () => api<JobList>(`/jobs${qs({ ...values, page, page_size: PAGE_SIZE, sort: values.sort || "score" })}`),
   });
   const sources = useQuery({ queryKey: ["sources"], queryFn: () => api<Source[]>("/sources") });
+  const regions = useQuery({ queryKey: ["job-regions"], queryFn: () => api<{ regions: Region[] }>("/jobs/regions") });
 
   function update(patch: Partial<FilterValues>) {
     const next = new URLSearchParams(params);
@@ -72,7 +73,7 @@ export function JobsPage() {
         subtitle="Jobs found for you, best matches first."
         actions={
           <>
-            <a href={`/api/jobs/export.csv${qs(Object.fromEntries(Object.entries(values).filter(([k]) => k !== "sort" && k !== "page")))}`} className="hidden items-center sm:inline-flex gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50">
+            <a href={`/api/jobs/export.csv${qs(Object.fromEntries(Object.entries(values).filter(([k]) => k !== "sort" && k !== "page")))}`} className="hidden items-center sm:inline-flex gap-1.5 rounded-lg border border-slate-200 bg-surface px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs transition hover:bg-slate-50">
               <Download className="size-4" aria-hidden /> Export CSV
             </a>
             <Button variant="primary" onClick={() => setImporting(true)}>
@@ -85,6 +86,7 @@ export function JobsPage() {
         values={values}
         total={jobs.data?.total}
         sources={sources.data ?? []}
+        regions={regions.data?.regions ?? []}
         onChange={update}
         onClear={() => setParams({}, { replace: true })}
       />

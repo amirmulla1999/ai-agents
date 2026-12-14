@@ -155,3 +155,24 @@ async def test_provider_failure_falls_back_with_a_reason(client, runtime):
         runtime.llm_override = None
     assert "no applications yet" in reply["content"]
     assert "Quick mode" in reply["content"] and "IP addresses" in reply["content"]
+
+
+def test_rule_based_intents_for_skills_interviews_ats_and_regions():
+    assert _fallback_intent("what are my skill gaps?") == ("skill_gaps", {})
+    assert _fallback_intent("skill gaps for job #5") == ("skill_gaps", {"job_id": 5})
+    assert _fallback_intent("prepare me for the interview for job #9") == ("interview_prep", {"job_id": 9})
+    assert _fallback_intent("check how an ATS reads my resume") == ("resume_check", {})
+    assert _fallback_intent("find python jobs in india including remote") == (
+        "search_jobs", {"query": "python", "location": None, "country": "IN", "include_remote": True})
+
+
+async def test_assistant_uses_skill_tools(client, urt, resume_docx):
+    job_id = await _job(urt, resume_docx)
+    _, reply = await _chat(client, f"skill gaps for job #{job_id}")
+    assert "job #" in reply["content"] and reply.get("action") is None
+    _, reply = await _chat(client, f"prepare me for the interview for job #{job_id}")
+    assert "Likely questions" in reply["content"]
+    _, reply = await _chat(client, "check how an ATS reads my resume")
+    assert "ATS readability:" in reply["content"] and "facts read back" in reply["content"]
+    _, reply = await _chat(client, "find backend jobs in India")
+    assert reply["cards"][0]["items"][0]["id"] == job_id  # "Pune" is in India

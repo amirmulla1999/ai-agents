@@ -715,3 +715,10 @@ export interface AdminSettings {
 export interface AdminAuditEvent extends AuditEvent {
   user_email: string | null;
 }
+
+/** A country (ISO code) or "REMOTE" (remote, open anywhere) among your jobs, for the region filter. */
+export interface Region {
+  code: string;
+  name: string;
+  count: number;
+}

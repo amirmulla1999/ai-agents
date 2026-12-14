@@ -84,7 +84,7 @@ export function SkillAnswer({ skill, label }: { skill: string; label?: React.Rea
             maxLength={300}
             onChange={(e) => setEvidence(e.target.value)}
             placeholder={`Where have you used ${skill}? e.g. Java services at your current job`}
-            className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
+            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-surface px-3 py-2 text-sm focus:border-indigo-400 focus:outline-none focus:ring-2 focus:ring-indigo-100"
           />
           <div className="flex gap-1.5">
             <Button type="submit" variant="primary" disabled={evidence.trim().length < 3} busy={answer.isPending && answer.variables === true}>

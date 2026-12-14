@@ -3,6 +3,18 @@ import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 
+// The host name of the address HireFinch is shared at, so a custom domain (Cloudflare named tunnel) is
+// accepted too. deploy/home-up.sh sets HIREFINCH_PUBLIC_URL for the web container; elsewhere it is unset.
+// (Read through globalThis: this config is type-checked with the browser's types, not Node's.)
+function sharedHost(): string[] {
+  const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env;
+  try {
+    return env?.HIREFINCH_PUBLIC_URL ? [new URL(env.HIREFINCH_PUBLIC_URL).hostname] : [];
+  } catch {
+    return [];
+  }
+}
+
 // The same headers nginx sends (security-headers.inc), for `vite preview`, which serves the public site
 // shared from this PC. Plus HSTS: every tunnel serves it over HTTPS.
 const SECURITY_HEADERS: Record<string, string> = {
@@ -25,15 +37,15 @@ export default defineConfig({
       "/healthz": "http://localhost:8000",
     },
   },
-  // `vite preview` serves the production build; shared from this PC through Tailscale Funnel or a
-  // Cloudflare quick tunnel (docker-compose.home.yml).
+  // `vite preview` serves the production build; shared from this PC through a Cloudflare named tunnel,
+  // Tailscale Funnel or a Cloudflare quick tunnel (docker-compose.home.yml).
   preview: {
     port: 4173,
     proxy: {
       "/api": "http://localhost:8000",
       "/healthz": "http://localhost:8000",
     },
-    allowedHosts: [".trycloudflare.com", ".ts.net"],
+    allowedHosts: [".trycloudflare.com", ".ts.net", ...sharedHost()],
     headers: SECURITY_HEADERS,
   },
   test: {

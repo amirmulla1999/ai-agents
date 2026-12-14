@@ -47,7 +47,7 @@ export function ResumeStudioPage() {
           title="Resume Studio"
           subtitle="A resume tailored for each job, built only from your real experience. Pick a job to see its resume."
           actions={
-            <Link to="/resume-builder" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50">
+            <Link to="/resume-builder" className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3.5 py-2 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50">
               Improve your main resume
             </Link>
           }
@@ -64,7 +64,7 @@ export function ResumeStudioPage() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search by job or company"
-                className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+                className="w-full rounded-xl border border-slate-200 bg-surface py-2.5 pl-9 pr-3 text-sm placeholder:text-slate-400 focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
               />
             </label>
             {versions.isLoading ? (
@@ -84,7 +84,7 @@ export function ResumeStudioPage() {
                         type="button"
                         onClick={() => navigate(`/resumes/${v.id}`)}
                         className={cx(
-                          "w-full rounded-xl border bg-white p-3 text-left shadow-xs transition hover:border-indigo-300 hover:shadow-soft",
+                          "w-full rounded-xl border bg-surface p-3 text-left shadow-xs transition hover:border-indigo-300 hover:shadow-soft",
                           active ? "border-indigo-400 ring-2 ring-indigo-500/15" : "border-slate-200",
                         )}
                       >
@@ -149,7 +149,7 @@ function VersionView({ id }: { id: string }) {
   const report = v.report;
   const download = (format: "pdf" | "docx") => `/api/resumes/versions/${v.id}/download?format=${format}`;
   const downloadButton = (format: "pdf" | "docx", label: string) => (
-    <a className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50" href={download(format)} download>
+    <a className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-sm font-medium text-slate-700 shadow-xs hover:bg-slate-50" href={download(format)} download>
       <Download className="size-4" aria-hidden /> {label}
     </a>
   );
@@ -246,7 +246,7 @@ function VersionView({ id }: { id: string }) {
               <Pre className="max-h-none font-sans text-[0.8125rem] leading-relaxed">{v.text}</Pre>
             </div>
             {file.data?.ok ? (
-              <iframe title="Tailored resume PDF" src={download("pdf")} className="hidden h-[80vh] w-full rounded-lg border border-slate-200 md:block" />
+              <iframe title="Tailored resume PDF" src={download("pdf")} className="hidden h-[80vh] w-full rounded-lg border border-slate-200 bg-white md:block" />
             ) : (
               <div className="hidden md:block">
                 {file.isLoading ? <Loading /> : <Pre className="max-h-none font-sans text-[0.8125rem] leading-relaxed">{v.text}</Pre>}
@@ -378,7 +378,7 @@ function Diff({ text }: { text: string }) {
             "whitespace-pre-wrap break-words",
             line.startsWith("+") && !line.startsWith("+++") && "bg-emerald-50 text-emerald-800",
             line.startsWith("-") && !line.startsWith("---") && "bg-red-50 text-red-800",
-            line.startsWith("@@") && "text-indigo-600",
+            line.startsWith("@@") && "text-indigo-700",
           )}
         >
           {line || " "}

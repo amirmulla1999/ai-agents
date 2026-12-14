@@ -1,13 +1,16 @@
 #!/bin/sh
 # Start (or update) HireFinch on this PC with docker-compose.home.yml, then print its public address.
 #
-# Tunnel: Tailscale Funnel when secrets/tailscale.key holds an auth key (fixed https://hirefinch.<tailnet>.ts.net
-# address), otherwise a Cloudflare quick tunnel (free, but a new address each time it restarts).
-# HIREFINCH_TUNNEL=cloudflare or =tailscale picks one explicitly.
+# Tunnel, picked by which files are present in data/ (HIREFINCH_TUNNEL=cloudflare-named, =tailscale or
+# =cloudflare picks one explicitly):
+#   cloudflare-named  secrets/cloudflare.token + data/cloudflare.hostname: a Cloudflare named tunnel, fixed
+#                     https://<hostname> on your own domain (README: "A fixed address on your own domain")
+#   tailscale         secrets/tailscale.key: Tailscale Funnel, fixed https://hirefinch.<tailnet>.ts.net
+#   cloudflare        otherwise: a Cloudflare quick tunnel (free, but a new address each time it restarts)
 # Secrets live in secrets/ (mode 700), never in data/: the API mounts data/, and a copy of data/ (a backup)
-# must not carry the key that decrypts it. The API's settings go to secrets/api.env and Tailscale's key to
-# secrets/tailscale.env. Files an older version kept in data/ are moved here on the next start. Nothing is
-# printed.
+# must not carry the key that decrypts it. The API's settings go to secrets/api.env, Tailscale's key to
+# secrets/tailscale.env, and the named tunnel's token stays in secrets/cloudflare.token, read only by that
+# tunnel. Files an older version kept in data/ are moved here on the next start. Nothing is printed.
 set -eu
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)    # apps/hirefinch
@@ -51,10 +54,24 @@ write_env() {  # $1: public URL
     mv "$SECRETS/tailscale.env.tmp" "$SECRETS/tailscale.env"
 }
 
+since_start_logs() {  # $1: tunnel service (also its profile). Only what it printed since it last started:
+    # a restarted (not recreated) container keeps the logs of earlier runs, whose addresses no longer work.
+    cid=$($COMPOSE --profile "$1" ps -q "$1")
+    [ -n "$cid" ] || return 0
+    docker logs --since "$(docker inspect -f '{{.State.StartedAt}}' "$cid")" "$cid" 2>&1
+}
+
+stop_tunnels_except() {  # $1: the tunnel to keep
+    for t in tailscale cloudflare cloudflare-named; do
+        [ "$t" = "$1" ] || $COMPOSE --profile "$t" stop "$t" >/dev/null 2>&1 || true
+    done
+}
+
 # Secrets out of data/ (older versions kept them there), then fresh settings; the address is filled in once
 # the tunnel reports it.
 (umask 077; mkdir -p "$SECRETS"); chmod 700 "$SECRETS"
 move_secret .encryption_key encryption_key
+move_secret cloudflare.token cloudflare.token
 move_secret tailscale.key tailscale.key
 rm -f "$DATA/home.env"  # replaced by secrets/api.env and secrets/tailscale.env
 [ -s "$SECRETS/encryption_key" ] || die "no encryption key in $SECRETS/encryption_key: restore it from where you saved it (without it, saved passwords and keys cannot be read)"
@@ -64,30 +81,59 @@ mkdir -p "$DATA/tailscale"
 # The old hand-started containers would hold the ports.
 docker rm -f hirefinch-web hirefinch-tunnel >/dev/null 2>&1 || true
 
-TUNNEL="${HIREFINCH_TUNNEL:-$([ -s "$SECRETS/tailscale.key" ] && echo tailscale || echo cloudflare)}"
-if [ "$TUNNEL" = tailscale ]; then
+if [ -s "$SECRETS/cloudflare.token" ]; then default=cloudflare-named
+elif [ -s "$SECRETS/tailscale.key" ]; then default=tailscale
+else default=cloudflare
+fi
+TUNNEL="${HIREFINCH_TUNNEL:-$default}"
+url=""
+case "$TUNNEL" in
+cloudflare-named)
+    [ -s "$SECRETS/cloudflare.token" ] || die "no tunnel token: put it in $SECRETS/cloudflare.token (README)"
+    host=$(tr -d ' \r\n' 2>/dev/null < "$DATA/cloudflare.hostname" | tr 'A-Z' 'a-z' || true)
+    case "$host" in
+        *[!a-z0-9.-]*|[.-]*|*[.-]|*..*|*-.*|*.-*) host="" ;;  # not a valid host name
+        *.*) ;;
+        *) host="" ;;                                    # a bare word, not a domain
+    esac
+    [ -n "$host" ] || die "put the tunnel's public hostname (e.g. hirefinch.example.com) in $DATA/cloudflare.hostname"
+    chmod 600 "$SECRETS/cloudflare.token"
+    stop_tunnels_except cloudflare-named
+    $COMPOSE --profile cloudflare-named up -d cloudflare-named
+    # The address is fixed; wait until the tunnel is connected to Cloudflare so a bad token shows up here.
+    for _ in $(seq 1 30); do
+        if since_start_logs cloudflare-named | grep -q 'Registered tunnel connection'; then
+            url="https://$host"; break
+        fi
+        sleep 2
+    done
+    [ -n "$url" ] || die "the named tunnel did not connect (wrong or revoked token?); see: $COMPOSE --profile cloudflare-named logs cloudflare-named"
+    ;;
+tailscale)
+    stop_tunnels_except tailscale
     $COMPOSE --profile tailscale up -d tailscale
-    $COMPOSE stop cloudflare >/dev/null 2>&1 || true
-    url=""
     for _ in $(seq 1 60); do
         host=$($COMPOSE exec -T tailscale tailscale status --json --peers=false 2>/dev/null \
             | sed -n 's/.*"DNSName": *"\([^"]*\)\.".*/\1/p' | head -n 1)
         [ -n "$host" ] && url="https://$host" && break
         sleep 2
     done
-else
-    $COMPOSE --profile tailscale stop tailscale >/dev/null 2>&1 || true
+    ;;
+cloudflare)
+    stop_tunnels_except cloudflare
     $COMPOSE --profile cloudflare up -d cloudflare
-    url=""
     for _ in $(seq 1 60); do
-        url=$($COMPOSE logs cloudflare 2>&1 | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -n 1 || true)
+        url=$(since_start_logs cloudflare | grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' | tail -n 1 || true)
         [ -n "$url" ] && break
         sleep 2
     done
-fi
-[ -n "$url" ] || { echo "the tunnel did not report its address; see: $COMPOSE logs" >&2; exit 1; }
+    ;;
+*) die "HIREFINCH_TUNNEL must be cloudflare-named, tailscale or cloudflare (got: $TUNNEL)" ;;
+esac
+[ -n "$url" ] || die "the tunnel did not report its address; see: $COMPOSE logs"
 
 write_env "$url"
+echo "HIREFINCH_PUBLIC_URL=$url" > "$DATA/web.env"  # the web app accepts this host name (not a secret)
 $COMPOSE up -d --build api web
 echo "$url" > "$DATA/public_url"
 echo "HireFinch: $url"

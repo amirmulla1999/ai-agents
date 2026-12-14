@@ -1,23 +1,30 @@
 @import "@fontsource-variable/inter";
 @import "tailwindcss";
+/* Accent, dark mode and text size: unlayered variable overrides, so they must come after Tailwind. */
+@import "./theme.css";
+
+/* `dark:` follows the theme chosen in the app (the `dark` class on <html>), not only the OS setting. */
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-sans: "Inter Variable", system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --color-surface: #ffffff; /* cards and panels; themes override it */
   --color-brand-50: #eef2ff;
   --color-brand-100: #e0e7ff;
   --color-brand-500: #6366f1;
   --color-brand-600: #4f46e5;
   --color-brand-700: #4338ca;
   --shadow-soft: 0 1px 2px rgb(15 23 42 / 0.04), 0 4px 16px -4px rgb(15 23 42 / 0.08);
-  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.05), 0 12px 32px -8px rgb(79 70 229 / 0.22);
+  --shadow-lift: 0 2px 4px rgb(15 23 42 / 0.05), 0 12px 32px -8px color-mix(in oklab, var(--accent-600) 22%, transparent);
 }
 
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
   font-feature-settings: "cv11", "ss01";
-  background-image: radial-gradient(1200px 500px at 85% -10%, rgb(99 102 241 / 0.07), transparent 60%),
-    radial-gradient(900px 400px at -10% 0%, rgb(14 165 233 / 0.05), transparent 60%);
+  /* A soft glow in the accent colour; dark mode tunes the strength (theme.css). */
+  background-image: radial-gradient(1200px 500px at 85% -10%, color-mix(in oklab, var(--accent-500) var(--page-glow-accent, 7%), transparent), transparent 60%),
+    radial-gradient(900px 400px at -10% 0%, rgb(14 165 233 / var(--page-glow-sky, 0.05)), transparent 60%);
   background-attachment: fixed;
 }
 

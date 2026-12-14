@@ -24,7 +24,7 @@ function CompanyAvatar({ name }: { name: string }) {
 }
 
 function ScoreRing({ score }: { score: number | null }) {
-  if (score === null) return <span className="text-xs text-slate-400">not scored</span>;
+  if (score === null) return <span className="text-xs text-slate-500">not scored</span>;
   const tone = score >= 85 ? "text-emerald-500" : score >= 70 ? "text-indigo-500" : score >= 55 ? "text-amber-500" : "text-slate-400";
   const r = 16;
   const c = 2 * Math.PI * r;
@@ -41,7 +41,7 @@ function ScoreRing({ score }: { score: number | null }) {
 
 function JobCard({ job, send, busy }: { job: ChatJob; send: (t: string) => void; busy: boolean }) {
   return (
-    <article className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs transition hover:border-indigo-200 hover:shadow-soft">
+    <article className="rounded-xl border border-slate-200 bg-surface p-3.5 shadow-xs transition hover:border-indigo-200 hover:shadow-soft">
       <div className="flex gap-3">
         <CompanyAvatar name={job.company} />
         <div className="min-w-0 flex-1">
@@ -65,7 +65,7 @@ function JobCard({ job, send, busy }: { job: ChatJob; send: (t: string) => void;
           </span>
         )}
         {job.posted_at && <span>Posted {formatDate(job.posted_at)}</span>}
-        <span className="text-slate-400">#{job.id}</span>
+        <span className="text-slate-500">#{job.id}</span>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <StatusBadge status={job.status} />
@@ -119,7 +119,7 @@ function QuestionBox({ appId, q, send, busy }: { appId: number; q: { id: number;
           onChange={(e) => setValue(e.target.value)}
           maxLength={1000}
           placeholder="Your answer"
-          className="min-w-0 flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
+          className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-sm focus:border-indigo-500 focus:outline-none focus:ring-4 focus:ring-indigo-500/10"
         />
         <Button type="submit" className="px-2.5" disabled={busy || !value.trim()} aria-label="Save answer">
           <Send className="size-4" />
@@ -161,7 +161,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
       );
     case "web_results":
       return (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {card.items.map((h) => (
             <li key={h.url} className="flex gap-3 p-3">
               <Globe className="mt-0.5 size-4 shrink-0 text-slate-400" aria-hidden />
@@ -177,7 +177,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
                   Import
                 </Button>
               ) : (
-                <span className="self-center text-xs text-slate-400" title="This site does not allow automated reading">
+                <span className="self-center text-xs text-slate-500" title="This site does not allow automated reading">
                   open it yourself
                 </span>
               )}
@@ -187,7 +187,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
       );
     case "application":
       return (
-        <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5">
+        <div className="space-y-3 rounded-xl border border-slate-200 bg-surface p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Briefcase className="size-4 text-slate-400" aria-hidden />
             <span className="font-medium text-slate-900">
@@ -223,7 +223,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
       );
     case "email":
       return (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <div className="overflow-hidden rounded-xl border border-slate-200 bg-surface">
           <div className="space-y-0.5 border-b border-slate-100 bg-slate-50/70 px-3.5 py-2.5 text-sm">
             <p>
               <span className="text-slate-500">To:</span> {card.to}
@@ -245,7 +245,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
       );
     case "applications":
       return (
-        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-surface">
           {card.items.map((a) => (
             <li key={a.id} className="flex flex-wrap items-center gap-2 px-3.5 py-2.5 text-sm">
               <Link to={`/jobs/${a.job_id}`} className="min-w-0 flex-1 truncate font-medium text-slate-800 hover:text-indigo-700">
@@ -260,7 +260,7 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
       );
     case "checklist":
       return (
-        <ul className="space-y-1.5 rounded-xl border border-slate-200 bg-white p-3.5">
+        <ul className="space-y-1.5 rounded-xl border border-slate-200 bg-surface p-3.5">
           {card.items.map((i) => (
             <li key={i.label} className="flex items-start gap-2 text-sm">
               {i.done ? <Check className="mt-0.5 size-4 shrink-0 text-emerald-500" aria-label="done" /> : <CircleDashed className="mt-0.5 size-4 shrink-0 text-amber-500" aria-label="missing" />}
@@ -282,6 +282,28 @@ export function CardView({ card, send, busy }: { card: ChatCard; send: (t: strin
           </Link>
         </div>
       );
+    case "skill_gaps":
+      return (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Skill gaps">
+          {card.items.map((g) => (
+            <li key={g.skill}>
+              <Badge tone={g.required === false ? "slate" : "amber"}>
+                {g.skill}
+                {g.jobs > 1 ? ` · ${g.jobs} jobs` : ""}
+              </Badge>
+            </li>
+          ))}
+        </ul>
+      );
+    case "link":
+      // Only links inside the app: the server sends paths, never outside addresses.
+      return card.href.startsWith("/") && !card.href.startsWith("//") ? (
+        <Link to={card.href} className="inline-flex items-center gap-1 text-sm font-medium text-indigo-700 hover:underline">
+          {card.label} →
+        </Link>
+      ) : null;
+    default:
+      return null;
   }
 }
 

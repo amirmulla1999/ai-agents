@@ -110,7 +110,7 @@ export function QueuePage() {
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   placeholder="Search by job or company"
-                  className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-100"
+                  className="w-full rounded-xl border border-slate-200 bg-surface py-2.5 pl-9 pr-3 text-sm focus:border-indigo-400 focus:outline-none focus:ring-4 focus:ring-indigo-100"
                 />
               </label>
               <div className="flex gap-1.5 overflow-x-auto pb-1 sm:pb-0" role="group" aria-label="Filter">
@@ -122,7 +122,7 @@ export function QueuePage() {
                     onClick={() => setFilter(key)}
                     className={cx(
                       "shrink-0 rounded-full px-3 py-1.5 text-sm ring-1 ring-inset transition",
-                      filter === key ? "bg-indigo-600 text-white ring-indigo-600" : "bg-white text-slate-700 ring-slate-200 hover:bg-slate-50",
+                      filter === key ? "bg-indigo-600 text-white ring-indigo-600" : "bg-surface text-slate-700 ring-slate-200 hover:bg-slate-50",
                     )}
                   >
                     {label}
@@ -196,7 +196,7 @@ function ApplicationCard({ app, open, onToggle }: { app: Application; open: bool
   const attention = needsYou(app);
 
   return (
-    <div ref={cardRef} className="min-w-0 scroll-mt-20 rounded-2xl border border-slate-200/80 bg-white shadow-soft">
+    <div ref={cardRef} className="min-w-0 scroll-mt-20 rounded-2xl border border-slate-200/80 bg-surface shadow-soft">
       <button type="button" aria-expanded={open} onClick={onToggle} className="flex w-full items-center gap-3 rounded-2xl px-4 py-3.5 text-left transition hover:bg-slate-50/80 sm:px-5">
         <span className="min-w-0 flex-1">
           <span className="block truncate font-medium text-slate-900">{app.job_title}</span>
@@ -299,7 +299,7 @@ function ApplicationCard({ app, open, onToggle }: { app: Application; open: bool
           </Button>
         )}
         {(app.route === "manual" || ["needs_manual", "application_failed"].includes(status)) && (
-          <a href={applyLink} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-sm hover:bg-slate-50">
+          <a href={applyLink} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-surface px-3 py-1.5 text-sm hover:bg-slate-50">
             Open job page <ExternalLink className="size-3.5" aria-hidden />
           </a>
         )}
@@ -311,7 +311,7 @@ function ApplicationCard({ app, open, onToggle }: { app: Application; open: bool
         {status === "awaiting_approval" && (
           <Button
             variant="ghost"
-            className="ml-auto text-red-600"
+            className="ml-auto text-red-700"
             busy={reject.isPending}
             onClick={() => window.confirm(`Decline the application for ${app.job_title} at ${app.company}?`) && reject.mutate()}
           >

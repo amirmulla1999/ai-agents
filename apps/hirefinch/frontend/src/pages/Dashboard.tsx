@@ -114,7 +114,7 @@ export function DashboardPage() {
           </Alert>
         ))}
 
-        <section className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-6 text-white shadow-lift">
+        <section className="palette-fixed relative overflow-hidden rounded-2xl bg-gradient-to-br from-indigo-600 via-indigo-600 to-violet-700 p-6 text-white shadow-lift">
           <div className="absolute -right-16 -top-16 size-64 rounded-full bg-white/10 blur-2xl" aria-hidden />
           <div className="relative flex flex-wrap items-center justify-between gap-4">
             <div className="max-w-xl">
@@ -124,7 +124,7 @@ export function DashboardPage() {
               <h2 className="mt-2 text-xl font-semibold tracking-tight">Tell me what you're looking for, and I'll do the legwork.</h2>
               <p className="mt-1 text-sm text-indigo-100">Find matching jobs, see why they fit, apply after you confirm and write to recruiters, all from one chat.</p>
             </div>
-            <Link to="/assistant" className="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">
+            <Link to="/assistant" className="inline-flex items-center gap-2 rounded-xl bg-surface px-4 py-2.5 text-sm font-semibold text-indigo-700 shadow-sm transition hover:bg-indigo-50">
               Open assistant <ArrowRight className="size-4" aria-hidden />
             </Link>
           </div>
@@ -141,7 +141,7 @@ export function DashboardPage() {
           {METRICS.map((m) => {
             const Icon = m.icon;
             return (
-              <Link key={m.key} to={m.to} className="group rounded-2xl border border-slate-200/80 bg-white p-4 shadow-soft transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lift">
+              <Link key={m.key} to={m.to} className="group rounded-2xl border border-slate-200/80 bg-surface p-4 shadow-soft transition hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lift">
                 <span className={`grid size-9 place-items-center rounded-xl ${m.tone}`}>
                   <Icon className="size-4.5" aria-hidden />
                 </span>
@@ -219,7 +219,7 @@ export function DashboardPage() {
               </p>
             )}
           </Card>
-          <Card title="Recent activity" className="lg:col-span-2" actions={<Link className="text-sm text-indigo-600 hover:underline" to="/audit">All activity</Link>}>
+          <Card title="Recent activity" className="lg:col-span-2" actions={<Link className="text-sm text-indigo-700 hover:underline" to="/audit">All activity</Link>}>
             <ul className="divide-y divide-slate-100 text-sm">
               {activity.map((e) => {
                 const { text, to } = describeEvent(e);

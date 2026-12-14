@@ -65,7 +65,14 @@ hirefinch-home-up: hirefinch-frontend-build  ## Share hirefinch from this PC; re
 	apps/hirefinch/deploy/home-up.sh
 
 hirefinch-home-down:  ## Stop the hirefinch services shared from this PC
-	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare down
+	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare --profile cloudflare-named down
+
+hirefinch-home-backup:  ## Back up hirefinch as shared from this PC (database, resumes, files; not secrets/)
+	apps/hirefinch/deploy/home-backup.sh $(BACKUP_DIR)
+
+hirefinch-home-restore:  ## Restore BACKUP=<archive>; shows what would happen unless CONFIRM=yes
+	@test -n "$(BACKUP)" || { echo "usage: make hirefinch-home-restore BACKUP=<archive> [CONFIRM=yes]"; exit 1; }
+	apps/hirefinch/deploy/home-restore.sh "$(BACKUP)" $(CONFIRM)
 
 hirefinch-home-backup:  ## Back up hirefinch as shared from this PC (database, resumes, files; not secrets/)
 	apps/hirefinch/deploy/home-backup.sh $(BACKUP_DIR)
@@ -75,7 +82,7 @@ hirefinch-home-restore:  ## Restore BACKUP=<archive>; shows what would happen un
 	apps/hirefinch/deploy/home-restore.sh "$(BACKUP)" $(CONFIRM)
 
 hirefinch-home-logs:  ## Follow the logs of the hirefinch services shared from this PC
-	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare logs -f --tail 50
+	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare --profile cloudflare-named logs -f --tail 50
 
 hirefinch-extension:  ## Zip the browser extension into the web app (served at /hirefinch-extension.zip)
 	apps/hirefinch/deploy/build-extension.sh

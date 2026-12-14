@@ -169,7 +169,7 @@ export function ChatPanel({
   const empty = messages.length === 0 && !pending;
 
   return (
-    <div className="flex h-full min-h-0 flex-col bg-white">
+    <div className="flex h-full min-h-0 flex-col bg-surface">
       <header className="flex items-center gap-3 border-b border-slate-100 px-4 py-3">
         <Avatar />
         <div className="min-w-0 flex-1 leading-tight">
@@ -200,7 +200,7 @@ export function ChatPanel({
         )}
       </header>
 
-      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-white px-4 py-4" aria-live="polite">
+      <div className="scroll-soft min-h-0 flex-1 overflow-y-auto bg-gradient-to-b from-slate-50/80 to-surface px-4 py-4" aria-live="polite">
         {empty ? (
           <div className="mx-auto flex max-w-xl flex-col items-center pt-6 text-center">
             <span className="grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lift">
@@ -212,7 +212,7 @@ export function ChatPanel({
             </p>
             <div className={cx("mt-5 grid w-full gap-2", !compact && "sm:grid-cols-2")}>
               {STARTERS.map((s) => (
-                <button key={s} type="button" onClick={() => send(s)} className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-left text-sm text-slate-700 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50/50">
+                <button key={s} type="button" onClick={() => send(s)} className="rounded-xl border border-slate-200 bg-surface px-3.5 py-2.5 text-left text-sm text-slate-700 shadow-xs transition hover:border-indigo-300 hover:bg-indigo-50/50">
                   {s}
                 </button>
               ))}
@@ -229,7 +229,7 @@ export function ChatPanel({
                 <div key={m.id} className="rise-in flex gap-2.5">
                   <Avatar />
                   <div className="min-w-0 flex-1 space-y-2.5">
-                    <div className="w-fit max-w-full rounded-2xl rounded-tl-md bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 shadow-xs ring-1 ring-slate-200/70">
+                    <div className="w-fit max-w-full rounded-2xl rounded-tl-md bg-surface px-3.5 py-2.5 text-sm leading-relaxed text-slate-800 shadow-xs ring-1 ring-slate-200/70">
                       <RichText text={m.content} />
                     </div>
                     {m.cards.map((c, i) => (
@@ -239,7 +239,7 @@ export function ChatPanel({
                     {m === last && m.suggestions.length > 0 && !pending && (
                       <div className="flex flex-wrap gap-1.5">
                         {m.suggestions.map((s) => (
-                          <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-indigo-200 bg-white px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50">
+                          <button key={s} type="button" onClick={() => send(s)} className="rounded-full border border-indigo-200 bg-surface px-3 py-1 text-xs font-medium text-indigo-700 transition hover:bg-indigo-50">
                             {s}
                           </button>
                         ))}
@@ -256,7 +256,7 @@ export function ChatPanel({
                 </div>
                 <div className="flex gap-2.5">
                   <Avatar />
-                  <div className="rounded-2xl rounded-tl-md bg-white px-3 shadow-xs ring-1 ring-slate-200/70">
+                  <div className="rounded-2xl rounded-tl-md bg-surface px-3 shadow-xs ring-1 ring-slate-200/70">
                     <Typing />
                   </div>
                 </div>
@@ -268,14 +268,14 @@ export function ChatPanel({
       </div>
 
       <form
-        className="border-t border-slate-100 bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+        className="border-t border-slate-100 bg-surface p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]"
         onSubmit={(e) => {
           e.preventDefault();
           send(text);
         }}
       >
         {error && <p role="alert" className="mb-2 rounded-lg bg-red-50 px-3 py-1.5 text-xs text-red-700">{error}</p>}
-        <div className={cx("mx-auto flex items-end gap-2 rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs transition focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/10", !compact && "max-w-3xl")}>
+        <div className={cx("mx-auto flex items-end gap-2 rounded-2xl border border-slate-200 bg-surface p-1.5 shadow-xs transition focus-within:border-indigo-400 focus-within:ring-4 focus-within:ring-indigo-500/10", !compact && "max-w-3xl")}>
           <textarea
             ref={input}
             rows={1}
@@ -292,11 +292,11 @@ export function ChatPanel({
             aria-label="Message"
             className="max-h-40 min-h-9 flex-1 resize-none bg-transparent px-2 py-1.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none"
           />
-          <button type="submit" aria-label="Send" disabled={!text.trim() || !!pending} className="grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-sm transition hover:to-indigo-700 disabled:opacity-40">
+          <button type="submit" aria-label="Send" disabled={!text.trim() || !!pending} className="palette-fixed grid size-9 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-indigo-500 to-indigo-600 text-white shadow-sm transition hover:to-indigo-700 disabled:opacity-40">
             <ArrowUp className="size-4" />
           </button>
         </div>
-        <p className="mx-auto mt-1.5 max-w-3xl px-1 text-[0.6875rem] text-slate-400">
+        <p className="mx-auto mt-1.5 max-w-3xl px-1 text-[0.6875rem] text-slate-500">
           Applying, sending email and changing your profile always wait for your confirmation.
           {text.length > max * 0.8 && ` ${text.length}/${max}`}
         </p>

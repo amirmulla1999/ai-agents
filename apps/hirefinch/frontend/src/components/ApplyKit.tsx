@@ -50,7 +50,7 @@ function CopyRow({ label, value }: { label: string; value: string | null | undef
 function AutoApply({ app }: { app: Application }) {
   const [state, setState] = useState<"idle" | "busy" | "opened" | string>("idle");
   return (
-    <div className="mb-4 rounded-lg border border-indigo-200 bg-white p-3">
+    <div className="mb-4 rounded-lg border border-indigo-200 bg-surface p-3">
       <div className="flex flex-wrap items-center gap-3">
         <button
           type="button"
@@ -72,7 +72,7 @@ function AutoApply({ app }: { app: Application }) {
               setState((e as Error).message);
             }
           }}
-          className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-emerald-500 to-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:to-emerald-700 disabled:opacity-60"
+          className="palette-fixed inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-emerald-500 to-emerald-600 px-3.5 py-2 text-sm font-medium text-white shadow-sm hover:to-emerald-700 disabled:opacity-60"
         >
           Auto-apply with the extension
         </button>
@@ -81,7 +81,7 @@ function AutoApply({ app }: { app: Application }) {
         </span>
       </div>
       {state === "opened" && <p className="mt-2 text-xs text-emerald-700">Opened in a new tab. Watch it there: it stops and tells you if anything needs you.</p>}
-      {state !== "idle" && state !== "busy" && state !== "opened" && <p className="mt-2 text-xs text-red-600">{state}</p>}
+      {state !== "idle" && state !== "busy" && state !== "opened" && <p className="mt-2 text-xs text-red-700">{state}</p>}
     </div>
   );
 }
@@ -131,10 +131,10 @@ export function ApplyKit({ app, applyLink }: { app: Application; applyLink: stri
           <div className="mt-1.5 flex gap-2">
             {resume ? (
               <>
-                <a href={`${resume}?format=pdf`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <a href={`${resume}?format=pdf`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                   <Download className="size-3.5" aria-hidden /> PDF
                 </a>
-                <a href={`${resume}?format=docx`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                <a href={`${resume}?format=docx`} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-surface px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50">
                   <Download className="size-3.5" aria-hidden /> DOCX
                 </a>
               </>
@@ -146,7 +146,7 @@ export function ApplyKit({ app, applyLink }: { app: Application; applyLink: stri
         <li>
           <span className="font-medium text-slate-800">2. Copy what the form asks</span>
           {phone && <p className="text-xs text-slate-500">Tip: open the form in another tab (step 3), then switch back here to copy each value.</p>}
-          <ul className="mt-1.5 rounded-lg border border-slate-200 bg-white p-1">
+          <ul className="mt-1.5 rounded-lg border border-slate-200 bg-surface p-1">
             {fields.map(([label, value]) => (
               <CopyRow key={label} label={label} value={value} />
             ))}
@@ -158,7 +158,7 @@ export function ApplyKit({ app, applyLink }: { app: Application; applyLink: stri
         <li>
           <span className="font-medium text-slate-800">3. Open the application and submit it</span>
           <div className="mt-1.5">
-            <a href={applyLink} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:to-indigo-700">
+            <a href={applyLink} target="_blank" rel="noopener noreferrer nofollow" className="palette-fixed inline-flex items-center gap-1.5 rounded-lg bg-gradient-to-b from-indigo-500 to-indigo-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm hover:to-indigo-700">
               Open {app.company}'s application <ExternalLink className="size-3.5" aria-hidden />
             </a>
           </div>
