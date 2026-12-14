@@ -10,6 +10,7 @@
 #                                 Tailscale Funnel if its key is set, else a Cloudflare quick tunnel)
 #   make hirefinch-home-down      stop
 #   make hirefinch-home-logs      follow the logs
+#   make hirefinch-home-heartbeat set the uptime monitor's ping URL (an email when the site is down)
 #
 # Secrets live in apps/hirefinch/secrets/ (mode 700, written by deploy/home-up.sh), never in this file and never
 # in data/, which the API mounts and backups copy.
@@ -75,6 +76,29 @@ services:
     volumes:
       - ./frontend:/app
     command: ["npx", "vite", "preview", "--host", "127.0.0.1", "--port", "4173", "--strictPort"]
+
+  # Reports every 5 minutes to an outside monitor (Healthchecks.io) that the database, scheduler, web app and
+  # public address answer; the monitor emails when a check fails or the reports stop (PC off, internet down).
+  # Same image as the API, but no data, no secrets but its ping URL, a read-only file system and no
+  # capabilities. Idle until `make hirefinch-home-heartbeat` saves the ping URL.
+  heartbeat:
+    <<: *local
+    image: hirefinch-home-api  # built by the api service
+    pull_policy: never
+    depends_on: [net, api]
+    entrypoint: ["python", "-m", "hirefinch.heartbeat"]
+    init: true  # stops at once: Python as process 1 would ignore the stop signal
+    stop_grace_period: 5s
+    env_file:
+      - path: secrets/heartbeat.env  # HIREFINCH_HEARTBEAT_URL only
+        required: false
+      - path: data/web.env  # HIREFINCH_PUBLIC_URL (not a secret)
+        required: false
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
 
   # Fixed address (free): Tailscale Funnel, https://hirefinch.<your-tailnet>.ts.net
   tailscale:

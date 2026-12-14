@@ -134,6 +134,6 @@ esac
 
 write_env "$url"
 echo "HIREFINCH_PUBLIC_URL=$url" > "$DATA/web.env"  # the web app accepts this host name (not a secret)
-$COMPOSE up -d --build api web
+$COMPOSE up -d --build api web heartbeat
 echo "$url" > "$DATA/public_url"
 echo "HireFinch: $url"

@@ -132,6 +132,21 @@ Cloudflare: a cheap one, or a free subdomain that lets you set its nameservers):
 To revoke access, delete the tunnel or rotate its token in the dashboard, then replace
 `secrets/cloudflare.token`.
 
+**Uptime alert when shared from this PC.** A PC at home can lose power or its internet connection,
+and then it cannot send an alert itself. So the `heartbeat` service reports every 5 minutes to an outside
+monitor, which emails you when a report says something failed or when reports stop coming:
+
+1. Create a free account at [Healthchecks.io](https://healthchecks.io) with the email that should get
+   alerts. Add a check named `hirefinch` with period 5 minutes and grace time 10 minutes, and copy its
+   ping URL (`https://hc-ping.com/...`).
+2. Run `make hirefinch-home-heartbeat` and paste the URL. It is a secret (anyone holding it could send
+   "all is well"), so it is read without echoing and kept in `secrets/heartbeat.env`.
+3. Run `make hirefinch-home-heartbeat-test`: you should get a "down" email and then an "up" email.
+
+Each report checks the database, the scheduler, the web app and the public address; a check that fails
+is retried once after 30 seconds before it is reported. Reports name only the failed checks and status
+codes. A power cut or lost connection is noticed about 15 minutes after the last report.
+
 **Backups when shared from this PC.**
 - `make hirefinch-home-backup` writes `apps/hirefinch/backups/hirefinch-home-<time>.tar.gz` (mode 600) while
   the site runs. The archive holds a checked copy of the database, the master resumes and the generated
