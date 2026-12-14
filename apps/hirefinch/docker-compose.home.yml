@@ -53,7 +53,7 @@ services:
       - ./artifacts:/var/lib/hirefinch/artifacts
     # Reached only through the web app's /api proxy, inside the shared namespace.
     # backfill-places fills the place columns of jobs ingested before they existed (a no-op once done, never fatal).
-    entrypoint: ["sh", "-c", "alembic upgrade head && (hirefinch backfill-places || echo 'warning: backfill-places failed' >&2) && exec uvicorn --factory hirefinch.app:create_app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header"]
+    entrypoint: ["sh", "-c", "alembic upgrade head && (hirefinch backfill-places --yes || echo 'warning: backfill-places failed' >&2) && exec uvicorn --factory hirefinch.app:create_app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header"]
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/healthz')"]
       interval: 30s
