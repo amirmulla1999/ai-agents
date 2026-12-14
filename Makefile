@@ -7,7 +7,7 @@ HIREFINCH_BACKEND := apps/hirefinch/backend
 
 .PHONY: install test lint saathi-up saathi-down saathi-logs saathi-frontend-build \
 	hirefinch-migrate hirefinch-api hirefinch-web hirefinch-test hirefinch-frontend-build hirefinch-up hirefinch-down hirefinch-logs hirefinch-prod-up \
-	hirefinch-deploy hirefinch-backup hirefinch-restore-check hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs hirefinch-home-backup hirefinch-home-restore hirefinch-home-heartbeat hirefinch-home-heartbeat-test
+	hirefinch-deploy hirefinch-backup hirefinch-restore-check hirefinch-check hirefinch-extension hirefinch-home-up hirefinch-home-down hirefinch-home-logs hirefinch-home-backup hirefinch-home-restore hirefinch-home-heartbeat hirefinch-home-heartbeat-test hirefinch-home-watchdog
 
 install:  ## Create .venv and install every Python package in editable mode
 	$(PYTHON) -m venv $(VENV)
@@ -79,6 +79,9 @@ hirefinch-home-heartbeat:  ## Save the uptime monitor's ping URL (prompted, not 
 
 hirefinch-home-heartbeat-test:  ## Send the uptime monitor a test failure, then a recovery (two emails)
 	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml run --rm --no-deps heartbeat --test-alert
+
+hirefinch-home-watchdog:  ## Install a timer that restarts the tunnel when the public address stops answering (REMOVE=1 uninstalls)
+	apps/hirefinch/deploy/watchdog-install.sh $(if $(REMOVE),remove)
 
 hirefinch-home-logs:  ## Follow the logs of the hirefinch services shared from this PC
 	HOME_UID=$$(id -u) HOME_GID=$$(id -g) docker compose -f apps/hirefinch/docker-compose.home.yml --profile tailscale --profile cloudflare --profile cloudflare-named logs -f --tail 50

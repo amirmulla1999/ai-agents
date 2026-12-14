@@ -147,6 +147,14 @@ Each report checks the database, the scheduler, the web app and the public addre
 is retried once after 30 seconds before it is reported. Reports name only the failed checks and status
 codes. A power cut or lost connection is noticed about 15 minutes after the last report.
 
+**When the PC sleeps.** After this PC wakes up, the Tailscale tunnel can stay stuck and the site stays
+down until the tunnel restarts. `make hirefinch-home-watchdog` installs a systemd user timer that checks
+the public address every 2 minutes and restarts only the tunnel when the address fails twice while the
+internet works (at most once every 10 minutes; a quick tunnel is never restarted, as its address would
+change). `journalctl --user -u hirefinch-tunnel-watchdog` shows what it did; `make hirefinch-home-watchdog
+REMOVE=1` removes it. It runs while you are logged in; `sudo loginctl enable-linger $USER` keeps it running
+after a reboot. Better still, stop the PC from sleeping while it shares the site.
+
 **Backups when shared from this PC.**
 - `make hirefinch-home-backup` writes `apps/hirefinch/backups/hirefinch-home-<time>.tar.gz` (mode 600) while
   the site runs. The archive holds a checked copy of the database, the master resumes and the generated
