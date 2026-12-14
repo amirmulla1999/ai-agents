@@ -144,3 +144,15 @@ def test_glued_plain_lines_are_split_by_their_place_on_the_page():
     assert _unglued(kept, layout) == kept
     # Different text or order (layout reading went wrong): never trusted.
     assert _unglued("Riya Sharma riya@example.com", "riya@example.com\nRiya Sharma") == "Riya Sharma riya@example.com"
+
+
+def test_a_comma_splits_title_from_employer_only_when_the_rest_is_an_employer():
+    from hirefinch.resume.parser import _split_title_company
+
+    # pypdf 7 reads "Title, Employer (what it does)" and the dates as one line.
+    assert _split_title_company("Programme Manager, Asha Trust (nonprofit, 40 staff)") == \
+        ["Programme Manager", "Asha Trust (nonprofit, 40 staff)"]
+    assert _split_title_company("Software Engineer, Initech Technologies") == ["Software Engineer", "Initech Technologies"]
+    # A specialism, or a second title, after the comma is still the title.
+    assert _split_title_company("Software Engineer, Backend") == ["Software Engineer, Backend"]
+    assert _split_title_company("Senior Developer, Team Lead (Payments)") == ["Senior Developer, Team Lead (Payments)"]

@@ -465,6 +465,13 @@ def _split_title_company(text: str) -> list[str]:
             pieces = [p.strip() for p in re.split(pattern, text, maxsplit=1) if p.strip()]
             if len(pieces) == 2 and (_TITLE_WORDS.search(pieces[0]) if needs_title else _COMPANY_WORDS.search(pieces[1])):
                 return pieces
+        # "Programme Manager, Some Trust (a nonprofit, 40 staff)": a comma after a job title, then an employer.
+        # Only when the rest names no job title and looks like an employer (a company word, or a description
+        # in brackets): "Software Engineer, Backend" stays one title.
+        pieces = [p.strip() for p in text.split(", ", 1) if p.strip()]
+        if (len(pieces) == 2 and _TITLE_WORDS.search(pieces[0]) and not _TITLE_WORDS.search(pieces[1])
+                and (_COMPANY_WORDS.search(pieces[1]) or re.search(r"\w\s*\(.+\)", pieces[1]))):
+            return pieces
     return parts
 
 
