@@ -65,13 +65,13 @@ def pdf_lines(data: bytes) -> list[Line]:
         reader = pypdf.PdfReader(io.BytesIO(data))
         if reader.is_encrypted:
             raise ResumeParseError("encrypted PDFs are not supported")
-        pages = [_page_text(page) for page in reader.pages[:10]]
+        pages = [page_text(page) for page in reader.pages[:10]]
     except pypdf.errors.PdfReadError as exc:
         raise ResumeParseError(f"could not read PDF: {exc}") from exc
     return _text_lines("\n".join(_drop_running_lines(pages)))
 
 
-def _page_text(page) -> str:  # noqa: ANN001
+def page_text(page) -> str:  # noqa: ANN001
     """The page's text in reading order. A two-column page (a sidebar beside the main column) is read one
     column at a time; pypdf alone reads straight across, mixing the columns line by line."""
     try:
@@ -80,7 +80,21 @@ def _page_text(page) -> str:  # noqa: ANN001
         layout = ""
     if layout and (columns := split_columns(layout)) is not None:
         return columns
-    return page.extract_text() or ""
+    plain = page.extract_text() or ""
+    return _unglued(plain, layout) if layout else plain
+
+
+def _unglued(plain: str, layout: str) -> str:
+    """``plain``, unless it glued separate lines together: the line breaks of plain reading depend on the
+    pypdf version and the font (pypdf 7 reads a large name and the contact line under it as one line,
+    "Riya Sharmariya.sharma@…"). Layout reading places lines by their position on the page, so when it has
+    exactly the same text but more lines, its lines are used, with the gaps of right-aligned text closed."""
+    lines = [" ".join(ln.split()) for ln in layout.split("\n") if ln.strip()]
+    if "".join(plain.split()) != "".join("".join(lines).split()):
+        return plain  # not the same text in the same order: keep the usual reading
+    if len(lines) > len([ln for ln in plain.split("\n") if ln.strip()]):
+        return "\n".join(lines)
+    return plain
 
 
 _GAP = re.compile(r"\S( {3,})(?=\S)")

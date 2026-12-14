@@ -29,6 +29,9 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+      # The fonts the production image renders resumes with (backend/Dockerfile), so PDFs read back the same.
+      - name: Resume fonts
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends fonts-liberation
       - run: make install
       - name: Lint
         run: make lint

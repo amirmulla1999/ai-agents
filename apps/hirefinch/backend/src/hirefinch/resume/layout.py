@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..domain import ResumeDocument
+from .parser import page_text
 from .render import _company_line, _sections
 from .style import DOCX_FONT, ResumeStyle
 
@@ -107,7 +108,9 @@ def inspect_pdf(path: Path, doc: ResumeDocument, style: ResumeStyle) -> list[tup
     positions = [full.find(h.lower()) for h in heads]
     out.append(("sections in reading order", -1 not in positions and positions == sorted(positions),
                 "sections missing or out of order: " + ", ".join(h for h, p in zip(heads, positions) if p == -1), "error"))
-    first_line = squash(texts[0].strip().split("\n")[0]) if texts and texts[0].strip() else ""
+    # Lines as the parser reads them: plain extraction can glue the name to the line under it (pypdf 7).
+    first_text = page_text(reader.pages[0]).strip() if pages else ""
+    first_line = squash(first_text.split("\n")[0]) if first_text else ""
     out.append(("name read first", first_line == squash(doc.contact.name),
                 f"the text layer starts with '{first_line[:40]}', not the name", "error"))
     lost = [b.text[:60] for b in doc.all_bullets() if squash(b.text) not in full]

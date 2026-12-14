@@ -130,3 +130,17 @@ def test_a_scan_is_read_with_ocr_when_switched_on():
     assert doc.contact.email == "anita.desai@example.com"
     assert [e.title for e in doc.experience] == ["Data Analyst"] and doc.experience[0].start is not None
     assert doc.warnings[0].startswith("read from a scanned PDF")
+
+
+def test_glued_plain_lines_are_split_by_their_place_on_the_page():
+    from hirefinch.resume.parser import _unglued
+
+    layout = "          Riya Sharma\n  riya@example.com | +91 90000 00000\n\nSUMMARY\nEngineer, Acme        2021 – Present"
+    # pypdf 7 reads a large name and the line under it as one line.
+    assert _unglued("Riya Sharmariya@example.com | +91 90000 00000\nSUMMARY\nEngineer, Acme 2021 – Present", layout) == \
+        "Riya Sharma\nriya@example.com | +91 90000 00000\nSUMMARY\nEngineer, Acme 2021 – Present"
+    # As many lines or more: plain reading is kept, so resumes that read well today read exactly the same.
+    kept = "Riya Sharma\nriya@example.com | +91 90000 00000\nSUMMARY\nEngineer, Acme\n2021 – Present"
+    assert _unglued(kept, layout) == kept
+    # Different text or order (layout reading went wrong): never trusted.
+    assert _unglued("Riya Sharma riya@example.com", "riya@example.com\nRiya Sharma") == "Riya Sharma riya@example.com"
